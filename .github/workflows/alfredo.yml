@@ -1,0 +1,90 @@
+name: Alfredo
+
+on:
+  schedule:
+    - cron: "0 9 * * *" # every day at 09:00 UTC, nobody at the keyboard
+  workflow_dispatch: # run it by hand from the Actions tab
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alfredo-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Fast safety net for the robot's own code: types and unit tests (the tests use a local fixture server).
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm test
+
+  # The robot itself: scheduled runs, manual runs and pushes to main (not pull requests).
+  robot:
+    if: github.event_name != 'pull_request'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      # Pages replaces the whole site on every deploy, so the history of previous runs is
+      # downloaded from the live dashboard, then written back by the next build.
+      - name: Restore history from the live dashboard
+        run: npx tsx scripts/restore-history.ts "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+
+      # The demo target (saucedemo with problem_user) is broken on purpose, so failures are expected.
+      # For a real system, drop --exit-zero and let a failing robot fail the job (and notify your team).
+      - name: Run the robot
+        run: npm run robot -- --exit-zero
+
+      - name: Draft bug reports (AI if ANTHROPIC_API_KEY is set, template otherwise)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: npm run triage
+
+      - name: Build the dashboard
+        run: npm run dashboard
+
+      - name: Upload run artifacts (JSON, screenshots, bug report drafts)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alfredo-results-${{ github.run_id }}
+          path: |
+            results/
+            reports/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
