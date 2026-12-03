@@ -1,0 +1,284 @@
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import type { Browser, BrowserContext, Page } from "playwright";
+import { fillTemplate, resolveUrl } from "./config.js";
+import type {
+  Auth,
+  Catalog,
+  CheckResult,
+  ElementCheck,
+  Environment,
+  Screen,
+  ScreenResult,
+  Step,
+} from "./types.js";
+
+export interface RunContext {
+  browser: Browser;
+  catalog: Catalog;
+  /** Directory where screenshots are written. */
+  resultsDir: string;
+  runId: string;
+}
+
+/** Thrown to stop a screen early: later checks depend on the page having loaded. */
+class StopScreen extends Error {}
+
+const msg = (err: unknown): string => (err instanceof Error ? err.message.split("\n")[0]! : String(err)).slice(0, 400);
+
+function matchesAny(patterns: string[], text: string): boolean {
+  return patterns.some((p) => new RegExp(p).test(text));
+}
+
+export async function runStep(page: Page, step: Step, env: Environment, timeout: number): Promise<void> {
+  const locator = page.locator(step.selector).first();
+  const value = fillTemplate(step.value ?? "", env);
+  switch (step.action) {
+    case "click":
+      return locator.click({ timeout });
+    case "fill":
+      return locator.fill(value, { timeout });
+    case "select":
+      await locator.selectOption(value, { timeout });
+      return;
+    case "press":
+      return locator.press(value, { timeout });
+    case "check":
+      return locator.check({ timeout });
+  }
+}
+
+/** Logs in once per environment and returns the storage state so screens do not log in again. */
+export async function loginOnce(
+  browser: Browser,
+  catalog: Catalog,
+  env: Environment,
+): Promise<Awaited<ReturnType<BrowserContext["storageState"]>>> {
+  const auth = catalog.auth as Auth;
+  const { timeoutMs, viewport } = catalog.settings;
+  const context = await browser.newContext({ viewport });
+  try {
+    const page = await context.newPage();
+    await page.goto(resolveUrl(env, auth.path), { timeout: timeoutMs, waitUntil: "domcontentloaded" });
+    for (const step of auth.steps) await runStep(page, step, env, timeoutMs);
+    await page.locator(auth.waitFor).first().waitFor({ state: "visible", timeout: timeoutMs });
+    return await context.storageState();
+  } catch (err) {
+    throw new Error(`Login failed in environment "${env.name}": ${msg(err)}`);
+  } finally {
+    await context.close();
+  }
+}
+
+type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+async function checkElement(page: Page, check: ElementCheck, timeout: number): Promise<CheckResult> {
+  const name = `element: ${check.description ?? check.selector}`;
+  const locator = page.locator(check.selector);
+  try {
+    // Waits until at least the first match is visible: avoids racing the render.
+    if ((check.minCount ?? 1) > 0 && check.count !== 0) {
+      await locator.first().waitFor({ state: "visible", timeout });
+    }
+    const count = await locator.count();
+    if (check.count !== undefined && count !== check.count) {
+      return { name, status: "fail", message: `expected ${check.count} element(s), found ${count}` };
+    }
+    const min = check.minCount ?? (check.count === undefined ? 1 : 0);
+    if (count < min) return { name, status: "fail", message: `expected at least ${min} element(s), found ${count}` };
+
+    if (check.text !== undefined) {
+      const text = ((await locator.first().textContent({ timeout })) ?? "").trim();
+      if (!text.includes(check.text)) {
+        return { name, status: "fail", message: `expected text "${check.text}", found "${text.slice(0, 120)}"` };
+      }
+    }
+    if (check.value !== undefined) {
+      const value = await locator.first().inputValue({ timeout });
+      if (value !== check.value) {
+        return { name, status: "fail", message: `expected value "${check.value}", found "${value}"` };
+      }
+    }
+    if (check.uniqueAttribute) {
+      const values = await locator.evaluateAll(
+        (nodes, attr) => nodes.map((n) => n.getAttribute(attr) ?? ""),
+        check.uniqueAttribute,
+      );
+      const dupes = values.filter((v, i) => values.indexOf(v) !== i);
+      if (dupes.length) {
+        return {
+          name,
+          status: "fail",
+          message: `"${check.uniqueAttribute}" is not unique: ${new Set(dupes).size} value(s) repeated across ${values.length} elements (e.g. ${[...new Set(dupes)][0]})`,
+        };
+      }
+    }
+    if (check.attributeNotEmpty) {
+      const values = await locator.evaluateAll(
+        (nodes, attr) => nodes.map((n) => n.getAttribute(attr) ?? ""),
+        check.attributeNotEmpty,
+      );
+      const empty = values.filter((v) => v.trim() === "").length;
+      if (empty) return { name, status: "fail", message: `${empty} element(s) have an empty "${check.attributeNotEmpty}"` };
+    }
+    return { name, status: "pass" };
+  } catch (err) {
+    return { name, status: "fail", message: msg(err) };
+  }
+}
+
+/** One attempt of one screen in one environment. Never throws: failures become results. */
+async function attemptScreen(
+  ctx: RunContext,
+  env: Environment,
+  screen: Screen,
+  storageState: StorageState | undefined,
+): Promise<Omit<ScreenResult, "attempts" | "flaky" | "screenshot"> & { page?: Page; close: () => Promise<void> }> {
+  const { settings } = ctx.catalog;
+  const timeout = settings.timeoutMs;
+  const url = resolveUrl(env, screen.path);
+  const started = Date.now();
+
+  const context = await ctx.browser.newContext({
+    viewport: settings.viewport,
+    storageState: screen.login ? storageState : undefined,
+  });
+  const page = await context.newPage();
+  const consoleErrors: string[] = [];
+  const failedRequests: string[] = [];
+  const checks: CheckResult[] = [];
+
+  page.on("console", (m) => {
+    if (m.type() !== "error") return;
+    const text = m.text();
+    // Browsers log "Failed to load resource" for every failed request; the network check reports those with the URL.
+    if (/^Failed to load resource/i.test(text)) return;
+    if (!matchesAny(settings.ignoreConsoleErrors, text)) consoleErrors.push(text.slice(0, 300));
+  });
+  page.on("pageerror", (e) => {
+    if (!matchesAny(settings.ignoreConsoleErrors, e.message)) consoleErrors.push(`Uncaught: ${e.message.slice(0, 300)}`);
+  });
+  page.on("requestfailed", (r) => {
+    const reason = r.failure()?.errorText ?? "failed";
+    // Navigations that are replaced by another navigation are cancelled on purpose.
+    if (reason === "net::ERR_ABORTED") return;
+    if (!matchesAny(settings.ignoreRequests, r.url())) failedRequests.push(`${r.method()} ${r.url()} (${reason})`);
+  });
+  page.on("response", (r) => {
+    if (r.request().isNavigationRequest() && settings.acceptStatus.includes(r.status())) return;
+    if (r.status() >= 400 && !matchesAny(settings.ignoreRequests, r.url())) {
+      failedRequests.push(`${r.request().method()} ${r.url()} (HTTP ${r.status()})`);
+    }
+  });
+
+  const close = () => context.close();
+  try {
+    // 1. The page opens and answers with a non-error status.
+    const response = await page.goto(url, { timeout, waitUntil: "domcontentloaded" }).catch((err: unknown) => {
+      checks.push({ name: "page opens", status: "fail", message: msg(err) });
+      throw new StopScreen();
+    });
+    const status = response?.status() ?? 0;
+    if ((status >= 400 && !settings.acceptStatus.includes(status)) || status === 0) {
+      checks.push({ name: "page opens", status: "fail", message: `HTTP ${status}` });
+      throw new StopScreen();
+    }
+    checks.push({ name: "page opens", status: "pass", message: `HTTP ${status}` });
+
+    // 2. The "loaded" marker is visible.
+    try {
+      await page.locator(screen.waitFor).first().waitFor({ state: "visible", timeout });
+      checks.push({ name: `loaded: ${screen.waitFor}`, status: "pass" });
+    } catch (err) {
+      checks.push({ name: `loaded: ${screen.waitFor}`, status: "fail", message: msg(err) });
+      throw new StopScreen();
+    }
+
+    // 3. Steps, then URL expectation.
+    for (const step of screen.steps) {
+      const label = `step: ${step.action} ${step.selector}`;
+      try {
+        await runStep(page, step, env, timeout);
+        checks.push({ name: label, status: "pass" });
+      } catch (err) {
+        checks.push({ name: label, status: "fail", message: msg(err) });
+        throw new StopScreen();
+      }
+    }
+    if (screen.expectUrl) {
+      const re = new RegExp(screen.expectUrl);
+      try {
+        await page.waitForURL(re, { timeout });
+        checks.push({ name: `url matches ${screen.expectUrl}`, status: "pass" });
+      } catch {
+        checks.push({ name: `url matches ${screen.expectUrl}`, status: "fail", message: `current URL is ${page.url()}` });
+      }
+    }
+
+    // 4. Key elements.
+    for (const el of screen.elements) checks.push(await checkElement(page, el, timeout));
+  } catch (err) {
+    if (!(err instanceof StopScreen)) checks.push({ name: "robot", status: "fail", message: msg(err) });
+  }
+
+  // 5. Console and network hygiene, evaluated after everything else had time to happen.
+  checks.push(
+    consoleErrors.length
+      ? { name: "no console errors", status: "fail", message: `${consoleErrors.length} error(s), first: ${consoleErrors[0]}` }
+      : { name: "no console errors", status: "pass" },
+  );
+  checks.push(
+    failedRequests.length
+      ? { name: "no failed requests", status: "fail", message: `${failedRequests.length} request(s), first: ${failedRequests[0]}` }
+      : { name: "no failed requests", status: "pass" },
+  );
+
+  return {
+    screen: screen.name,
+    title: screen.title ?? screen.name,
+    environment: env.name,
+    url,
+    status: checks.some((c) => c.status === "fail") ? "fail" : "pass",
+    durationMs: Date.now() - started,
+    checks,
+    consoleErrors,
+    failedRequests,
+    page,
+    close,
+  };
+}
+
+/** Runs a screen with retries and takes a full-page screenshot when the final attempt failed. */
+export async function runScreen(
+  ctx: RunContext,
+  env: Environment,
+  screen: Screen,
+  storageState: StorageState | undefined,
+): Promise<ScreenResult> {
+  const maxAttempts = ctx.catalog.settings.retries + 1;
+  let attempt = 0;
+  let failedBefore = false;
+  for (;;) {
+    attempt++;
+    const r = await attemptScreen(ctx, env, screen, storageState);
+    const { page, close, ...result } = r;
+    if (result.status === "fail" && attempt < maxAttempts) {
+      failedBefore = true;
+      await close();
+      continue;
+    }
+    let screenshot: string | undefined;
+    if (result.status === "fail" && page) {
+      const rel = path.posix.join("screenshots", ctx.runId, `${env.name}__${screen.name}.png`);
+      try {
+        await mkdir(path.dirname(path.join(ctx.resultsDir, rel)), { recursive: true });
+        await page.screenshot({ path: path.join(ctx.resultsDir, rel), fullPage: true, timeout: 10_000 });
+        screenshot = rel;
+      } catch {
+        /* a screenshot problem must never hide the real failure */
+      }
+    }
+    await close();
+    return { ...result, attempts: attempt, flaky: failedBefore && result.status === "pass", screenshot };
+  }
+}

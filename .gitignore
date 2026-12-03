@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Robot output
+results/
+site/
+reports/
+test-results/
+playwright-report/
+blob-report/
+*.log
+.DS_Store
