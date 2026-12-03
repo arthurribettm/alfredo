@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "alfredo",
   "version": "1.0.0",
   "description": "Build your own QA robot: a config-driven Playwright runner, a static dashboard and a step-by-step guide.",
@@ -11,6 +11,7 @@
   "scripts": {
     "robot": "tsx src/run.ts",
     "dashboard": "tsx src/dashboard/build.ts",
+    "report:pdf": "tsx scripts/report-pdf.ts",
     "demo": "tsx src/run.ts --exit-zero && tsx src/dashboard/build.ts",
     "triage": "tsx scripts/triage.ts",
     "roi": "tsx scripts/roi.ts",

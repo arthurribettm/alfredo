@@ -55,6 +55,16 @@ export function screensFor(catalog: Catalog, env: Environment): Screen[] {
   return catalog.screens.filter((s) => !s.environments || s.environments.includes(env.name));
 }
 
+export function selectScreens(catalog: Catalog, options: { modules?: string[]; screens?: string[] }): Screen[] {
+  const moduleNames = new Set(catalog.screens.flatMap((s) => s.module ? [s.module] : []));
+  for (const name of options.modules ?? []) if (!moduleNames.has(name)) throw new Error(`Unknown module "${name}"`);
+  for (const name of options.screens ?? []) if (!catalog.screens.some((s) => s.name === name)) throw new Error(`Unknown screen "${name}"`);
+  return catalog.screens.filter((s) =>
+    (!options.modules?.length || options.modules.includes(s.module ?? "")) &&
+    (!options.screens?.length || options.screens.includes(s.name)),
+  );
+}
+
 export function resolveUrl(env: Environment, screenPath: string): string {
   if (/^https?:\/\//i.test(screenPath)) return screenPath;
   return new URL(screenPath, env.baseUrl.endsWith("/") ? env.baseUrl : `${env.baseUrl}/`).toString();

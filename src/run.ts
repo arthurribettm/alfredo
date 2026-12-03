@@ -2,7 +2,7 @@ import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
-import { loadCatalog, screensFor } from "./config.js";
+import { loadCatalog, resolveUrl, screensFor, selectScreens } from "./config.js";
 import { loginOnce, runScreen, type RunContext } from "./runner.js";
 import { summarize } from "./summary.js";
 import type { Environment, RunResult, Screen, ScreenResult } from "./types.js";
@@ -14,6 +14,7 @@ Usage: npm run robot -- [options]
   --config <file>     Catalog file (default: screens.config.json, or $ALFREDO_CONFIG)
   --env <names>       Comma-separated environments to run (default: all)
   --screen <names>    Comma-separated screens to run (default: all)
+  --module <names>    Comma-separated modules to run (default: all)
   --out <dir>         Results directory (default: results)
   --headed            Show the browser
   --exit-zero         Exit 0 even when screens fail (the demo target is broken on purpose)
@@ -45,6 +46,7 @@ async function main(): Promise<number> {
       config: { type: "string" },
       env: { type: "string" },
       screen: { type: "string" },
+      module: { type: "string" },
       out: { type: "string", default: "results" },
       headed: { type: "boolean", default: false },
       "exit-zero": { type: "boolean", default: false },
@@ -59,19 +61,17 @@ async function main(): Promise<number> {
   const catalog = await loadCatalog(values.config);
   const wantedEnvs = values.env?.split(",").map((s) => s.trim());
   const wantedScreens = values.screen?.split(",").map((s) => s.trim());
+  const wantedModules = (values.module ?? process.env.ALFREDO_MODULE)?.split(",").map((s) => s.trim());
   for (const n of wantedEnvs ?? []) {
     if (!catalog.environments.some((e) => e.name === n)) throw new Error(`Unknown environment "${n}"`);
   }
-  for (const n of wantedScreens ?? []) {
-    if (!catalog.screens.some((s) => s.name === n)) throw new Error(`Unknown screen "${n}"`);
-  }
+  const selected = selectScreens(catalog, { modules: wantedModules, screens: wantedScreens });
 
   const environments = catalog.environments.filter((e) => !wantedEnvs || wantedEnvs.includes(e.name));
-  const tasks: { env: Environment; screen: Screen }[] = [];
+  const tasks: { env: Environment; screen: Screen; notRun: boolean }[] = [];
   for (const env of environments) {
-    for (const screen of screensFor(catalog, env)) {
-      if (!wantedScreens || wantedScreens.includes(screen.name)) tasks.push({ env, screen });
-    }
+    const applicable = new Set(screensFor(catalog, env).map((s) => s.name));
+    for (const screen of selected) tasks.push({ env, screen, notRun: !applicable.has(screen.name) });
   }
   if (!tasks.length) throw new Error("Nothing to run: the filters matched no screen.");
 
@@ -89,15 +89,20 @@ async function main(): Promise<number> {
     // Log in once per environment that has at least one screen needing it.
     const states = new Map<string, Awaited<ReturnType<typeof loginOnce>>>();
     for (const env of environments) {
-      if (tasks.some((t) => t.env === env && t.screen.login)) {
+      if (tasks.some((t) => t.env === env && !t.notRun && t.screen.login)) {
         states.set(env.name, await loginOnce(browser, catalog, env));
         console.log(`  logged in to ${env.name}`);
       }
     }
 
-    const results: ScreenResult[] = await pool(tasks, concurrency, async ({ env, screen }) => {
+    const results: ScreenResult[] = await pool(tasks, concurrency, async ({ env, screen, notRun }) => {
+      if (notRun) return {
+        screen: screen.name, title: screen.title ?? screen.name, environment: env.name,
+        url: resolveUrl(env, screen.path), status: "not-run", durationMs: 0, attempts: 0, flaky: false,
+        checks: [], consoleErrors: [], failedRequests: [],
+      };
       const r = await runScreen(ctx, env, screen, states.get(env.name));
-      const mark = r.status === "pass" ? (r.flaky ? "PASS (flaky)" : "PASS") : "FAIL";
+      const mark = r.status === "passed" ? "PASSED" : r.status === "flaky" ? "FLAKY" : r.status.toUpperCase();
       console.log(`  ${mark.padEnd(12)} ${env.name} / ${screen.name} (${r.durationMs} ms)`);
       for (const c of r.checks.filter((c) => c.status === "fail")) console.log(`               - ${c.name}: ${c.message ?? ""}`);
       return r;
@@ -120,10 +125,12 @@ async function main(): Promise<number> {
     const file = path.join(resultsDir, `run-${id}.json`);
     await writeFile(file, JSON.stringify(run, null, 2));
     const s = run.summary;
-    console.log(`\n${s.passed}/${s.total} screens passed (${s.passRate}%), ${s.failed} failed, ${s.flaky} flaky. Saved ${path.relative(process.cwd(), file)}`);
+    console.log(`\n${formatSummary(run)} Saved ${path.relative(process.cwd(), file)}`);
+    await upsertDailyCsv(resultsDir, run);
+    await sendSummary(run);
     if (process.env.GITHUB_STEP_SUMMARY) {
       const rows = results
-        .filter((r) => r.status === "fail")
+        .filter((r) => r.status === "defect" || r.status === "robot-error")
         .map((r) => `| ${r.environment} | ${r.screen} | ${r.checks.find((c) => c.status === "fail")?.message?.replace(/\|/g, "\\|") ?? ""} |`);
       const md = [
         `## ${catalog.project}: ${s.passed}/${s.total} screens passed (${s.passRate}%)`,
@@ -133,11 +140,17 @@ async function main(): Promise<number> {
       ].join("\n");
       await appendFile(process.env.GITHUB_STEP_SUMMARY, md);
     }
-    return s.failed > 0 && !values["exit-zero"] ? 1 : 0;
+    if (values["exit-zero"]) return 0;
+    if (s.defect > 0) return 1;
+    if (s.robotError > 0) return 2;
+    return 0;
   } finally {
     await browser.close();
   }
 }
+
+import { formatSummary, sendSummary } from "./summary.js";
+import { upsertDailyCsv } from "./spreadsheet.js";
 
 main().then(
   (code) => process.exit(code),

@@ -36,6 +36,8 @@ export const ScreenSchema = z.object({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "use kebab-case (a-z, 0-9, -)"),
   /** Human title for the dashboard. */
   title: z.string().optional(),
+  /** Optional module name used to select groups of screens. */
+  module: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).optional(),
   /** Path relative to the environment baseUrl, or an absolute URL. */
   path: z.string().min(1),
   /** Selector that proves the page finished loading. */
@@ -74,8 +76,6 @@ export const SettingsSchema = z
   .object({
     /** Max time for navigation, waitFor and each assertion (ms). */
     timeoutMs: z.number().int().positive().default(15_000),
-    /** A failed screen is retried this many times before it is reported as failed (flake filter). */
-    retries: z.number().int().nonnegative().default(1),
     /** Screens processed in parallel. Keep it low to be polite to the target. */
     concurrency: z.number().int().positive().default(2),
     viewport: z
@@ -115,6 +115,7 @@ export type Catalog = z.infer<typeof CatalogSchema>;
 /* ------------------------------------------------------------------ */
 
 export type CheckStatus = "pass" | "fail" | "skipped";
+export type ScreenStatus = "passed" | "flaky" | "defect" | "robot-error" | "not-run";
 
 export interface CheckResult {
   name: string;
@@ -127,7 +128,7 @@ export interface ScreenResult {
   title: string;
   environment: string;
   url: string;
-  status: "pass" | "fail";
+  status: ScreenStatus | "pass" | "fail";
   durationMs: number;
   /** 1 = passed or failed on the first try. */
   attempts: number;
@@ -145,6 +146,9 @@ export interface RunSummary {
   passed: number;
   failed: number;
   flaky: number;
+  defect: number;
+  robotError: number;
+  notRun: number;
   checks: number;
   checksPassed: number;
   /** 0-100, one decimal. */

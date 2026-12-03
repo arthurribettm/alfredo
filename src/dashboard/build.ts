@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+﻿import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -38,6 +38,8 @@ export async function buildDashboard(resultsDir: string, outDir: string, limit: 
   await rm(outDir, { recursive: true, force: true });
   await mkdir(path.join(outDir, "runs"), { recursive: true });
   await mkdir(path.join(outDir, "history"), { recursive: true });
+  await mkdir(path.join(outDir, "history"), { recursive: true });
+  await cp(path.resolve("docs/assets/alfredo-icon.png"), path.join(outDir, "history/alfredo-icon.png")).catch(() => undefined);
 
   for (const run of runs) {
     const latest = run === runs[0];

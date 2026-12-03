@@ -52,7 +52,7 @@ flowchart TD
 
 - Every screen gets a **fresh browser context**, so one screen can never pollute another with cookies or state.
 - Screens run **2 at a time** by default (`settings.concurrency`). Keep it low: the robot should not look like a load test.
-- A failed screen is **retried** (`settings.retries`, default 1). If it passes on retry it is marked **flaky**, shown in amber in the dashboard. A flake is not a pass you can ignore: it is a to-do item. Chapter 04 explains how to fix them.
+- Every failed screen is retried once. If it passes on retry it is marked **flaky**, shown in amber in the dashboard. Chapter 04 explains how to fix flakes.
 - The result is written to `results/run-<timestamp>.json`. Failure screenshots go to `results/screenshots/<run>/`.
 
 ## Command line
@@ -62,6 +62,7 @@ npm run robot -- [options]
 
   --config <file>     Catalog file (default screens.config.json, or $ALFREDO_CONFIG)
   --env <names>       Comma-separated environments (default: all)
+  --module <names>    Comma-separated modules (default: all)
   --screen <names>    Comma-separated screens (default: all)
   --out <dir>         Results directory (default: results)
   --headed            Show the browser (debugging)
@@ -69,6 +70,18 @@ npm run robot -- [options]
 ```
 
 Exit codes: `0` all passed, `1` at least one screen failed, `2` the robot itself could not run (bad catalog, login failed, browser missing). Keep `1` and `2` separate in your alerting: "the product is broken" and "the robot is broken" are different pages for different people.
+
+Screens can set a `module` in `screens.config.json`. Select one module, several modules, or named screens:
+
+```bash
+npm run robot -- --module shopping
+npm run robot -- --module shopping,checkout
+npm run robot -- --screen login-page,cart
+```
+
+`ALFREDO_MODULE=shopping` is the environment-variable form. With no selection, all screens run. Final statuses are `passed`, `flaky`, `defect`, `robot-error`, and `not-run`. A failed screen gets one retry by default. A pass on retry is `flaky`; a reproduced application failure is `defect`; selector, timeout, and setup failures are `robot-error`.
+
+The runner upserts one row per screen and environment in `results/YYYY-MM-DD.csv`. Set `ALFREDO_WEBHOOK_URL` to POST the JSON summary; without it, the summary is printed as a dry run.
 
 ## Debugging one screen
 
@@ -83,7 +96,6 @@ Run one screen with the browser visible. If you need more, add `await page.pause
 | Setting | Default | Notes |
 |---|---:|---|
 | `timeoutMs` | 15000 | Navigation, `waitFor` and each assertion. Raise for slow systems, do not raise to hide a flake. |
-| `retries` | 1 | Flake filter. 0 for debugging. |
 | `concurrency` | 2 | Parallel screens. |
 | `viewport` | 1280×800 | Match what your users have. |
 | `historyLimit` | 14 | Runs kept in the dashboard. |

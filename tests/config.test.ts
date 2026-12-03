@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fillTemplate, parseCatalog, resolveSecret, resolveUrl, screensFor, loadCatalog } from "../src/config.js";
+import { fillTemplate, parseCatalog, resolveSecret, resolveUrl, screensFor, loadCatalog, selectScreens } from "../src/config.js";
 
 const base = {
   environments: [{ name: "a", baseUrl: "https://example.com" }],
@@ -15,7 +15,7 @@ test("the shipped catalog is valid", async () => {
 
 test("defaults are applied", () => {
   const c = parseCatalog(base);
-  assert.equal(c.settings.retries, 1);
+  assert.equal(c.settings.timeoutMs, 15_000);
   assert.equal(c.screens[0]!.login, false);
   assert.deepEqual(c.screens[0]!.elements, []);
 });
@@ -56,6 +56,16 @@ test("screensFor filters by environment", () => {
   });
   assert.deepEqual(screensFor(c, c.environments[0]!).map((s) => s.name), ["all"]);
   assert.deepEqual(screensFor(c, c.environments[1]!).map((s) => s.name), ["all", "only-b"]);
+});
+
+test("selectScreens selects a module or an explicit screen list", () => {
+  const c = parseCatalog({ ...base, screens: [
+    { name: "home", path: "/", waitFor: "body", module: "shop" },
+    { name: "cart", path: "/cart", waitFor: "body", module: "checkout" },
+  ] });
+  assert.deepEqual(selectScreens(c, { modules: ["checkout"] }).map((s) => s.name), ["cart"]);
+  assert.deepEqual(selectScreens(c, { screens: ["home"] }).map((s) => s.name), ["home"]);
+  assert.throws(() => selectScreens(c, { modules: ["missing"] }), /Unknown module/);
 });
 
 test("secrets can come from the environment", () => {

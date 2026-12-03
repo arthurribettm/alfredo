@@ -7,7 +7,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright";
 import { parseCatalog } from "../src/config.js";
-import { loginOnce, runScreen, type RunContext } from "../src/runner.js";
+import { classifyFailure, loginOnce, runScreen, type RunContext } from "../src/runner.js";
 
 /** A tiny local "system under test" so the robot is tested without touching the internet. */
 const pages: Record<string, { status?: number; html: string }> = {
@@ -70,6 +70,11 @@ function setup(screen: Record<string, unknown>, extra: Record<string, unknown> =
   return { ctx, env: catalog.environments[0]!, screen: catalog.screens[0]! };
 }
 
+test("failure classification separates product defects from robot timeouts", () => {
+  assert.equal(classifyFailure([{ name: "element: title", status: "fail", message: "expected text \"A\", found \"B\"" }]), "defect");
+  assert.equal(classifyFailure([{ name: "loaded: #title", status: "fail", message: "Timeout 2500ms exceeded" }]), "robot-error");
+});
+
 test("a healthy screen passes and takes no screenshot", async () => {
   const { ctx, env, screen } = setup({
     path: "/ok",
@@ -80,7 +85,7 @@ test("a healthy screen passes and takes no screenshot", async () => {
     steps: [{ action: "click", selector: "#go" }],
   });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "pass", JSON.stringify(r.checks));
+  assert.equal(r.status, "passed", JSON.stringify(r.checks));
   assert.equal(r.screenshot, undefined);
   assert.ok(r.checks.length >= 6);
 });
@@ -88,7 +93,7 @@ test("a healthy screen passes and takes no screenshot", async () => {
 test("duplicated images are caught by uniqueAttribute and a screenshot is saved", async () => {
   const { ctx, env, screen } = setup({ path: "/dup", elements: [{ selector: "img", uniqueAttribute: "src" }] });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "fail");
+  assert.equal(r.status, "defect");
   assert.match(r.checks.find((c) => c.status === "fail")!.message!, /not unique/);
   assert.ok(r.screenshot);
   assert.ok((await stat(path.join(outDir, r.screenshot!))).size > 0);
@@ -97,34 +102,34 @@ test("duplicated images are caught by uniqueAttribute and a screenshot is saved"
 test("wrong text is reported with expected and actual", async () => {
   const { ctx, env, screen } = setup({ path: "/ok", elements: [{ selector: "#title", text: "Goodbye" }] });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "fail");
+  assert.equal(r.status, "defect");
   assert.match(r.checks.find((c) => c.status === "fail")!.message!, /expected text "Goodbye", found "Hello"/);
 });
 
 test("console errors fail the screen", async () => {
   const { ctx, env, screen } = setup({ path: "/console" });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "fail");
+  assert.equal(r.status, "defect");
   assert.deepEqual(r.consoleErrors, ["boom from the page"]);
 });
 
 test("ignored console errors do not fail the screen", async () => {
   const { ctx, env, screen } = setup({ path: "/console" }, { settings: { timeoutMs: 2500, retries: 0, ignoreConsoleErrors: ["boom"] } });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "pass");
+  assert.equal(r.status, "passed");
 });
 
 test("failed network requests fail the screen", async () => {
   const { ctx, env, screen } = setup({ path: "/broken-request" });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "fail");
+  assert.equal(r.status, "defect");
   assert.match(r.failedRequests[0]!, /api\/missing \(HTTP 404\)/);
 });
 
 test("an HTTP error on navigation fails the screen", async () => {
   const { ctx, env, screen } = setup({ path: "/missing", waitFor: "h1" });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "fail");
+  assert.equal(r.status, "defect");
   assert.equal(r.checks[0]!.name, "page opens");
   assert.match(r.checks[0]!.message!, /HTTP 500/);
 });
@@ -132,13 +137,13 @@ test("an HTTP error on navigation fails the screen", async () => {
 test("acceptStatus allows SPA-style 404 deep links", async () => {
   const { ctx, env, screen } = setup({ path: "/missing", waitFor: "h1" }, { settings: { timeoutMs: 2500, retries: 0, acceptStatus: [500] } });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "pass", JSON.stringify(r.checks));
+  assert.equal(r.status, "passed", JSON.stringify(r.checks));
 });
 
 test("a screen that never shows its wait-for selector fails", async () => {
   const { ctx, env, screen } = setup({ path: "/never-loads" });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "fail");
+  assert.equal(r.status, "robot-error");
   assert.ok(r.checks.some((c) => c.name.startsWith("loaded:") && c.status === "fail"));
 });
 
@@ -157,13 +162,13 @@ test("login runs once and screens reuse the session", async () => {
   const state = await loginOnce(browser, ctx.catalog, env);
   assert.ok(state.cookies.some((c) => c.name === "s"));
   const r = await runScreen(ctx, env, screen, state);
-  assert.equal(r.status, "pass", JSON.stringify(r.checks));
+  assert.equal(r.status, "passed", JSON.stringify(r.checks));
 });
 
 test("retries mark a screen that fails once and then passes as flaky", async () => {
   const { ctx, env, screen } = setup({ path: "/flaky" }, { settings: { timeoutMs: 1500, retries: 1 } });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "pass");
+  assert.equal(r.status, "flaky");
   assert.equal(r.flaky, true);
   assert.equal(r.attempts, 2);
 });
