@@ -8,6 +8,8 @@ Alfredo is my reference Playwright robot. It checks public practice sites, retri
 
 ![Dashboard](docs/assets/dashboard.png)
 
+[Live dashboard](https://arthurribettm.github.io/alfredo/), rebuilt by GitHub Actions on every run.
+
 ## Run it
 
 ```bash
@@ -33,7 +35,7 @@ Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full
 
 I built Alfredo at work to handle regression checks for a business application. A full run covers more than 100 screens in about 90 minutes, across four environments: three staging environments and one local environment. The codebase has about 11,000 lines of TypeScript, 34 test files, and five custom reporters.
 
-It runs on Windows Task Scheduler on weekdays. Operators can run one module, several modules, a list of screens, or the full suite. Each failed screen is retried once. Reproduced application failures become product defects; robot failures get their own status and do not count against the product. â€œNot runâ€ is separate from â€œfailed.â€
+It runs on Windows Task Scheduler on weekdays. Operators can run one module, several modules, a list of screens, or the full suite. Each failed screen is retried once. Reproduced application failures become product defects; robot failures get their own status and do not count against the product. "Not run" is separate from "failed."
 
 Every defect has screenshot evidence. Each run produces an HTML report, a PDF, a team spreadsheet updated by matching column headers, and a chat summary. Re-running on the same day updates the same spreadsheet. The internal site and PDF use seasonal themes. Credentials stay in the operating system credential vault and never appear in logs. Releases are packaged from an explicit file list.
 
