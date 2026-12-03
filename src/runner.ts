@@ -21,6 +21,13 @@ export interface RunContext {
   runId: string;
 }
 
+export function classifyFailure(checks: CheckResult[]): "defect" | "robot-error" {
+  const failed = checks.filter((c) => c.status === "fail");
+  return failed.some((c) => c.name === "robot" || /timeout|selector|strict mode|invalid selector|syntax|unexpected token|failed to parse|target closed|browser has been closed|not attached/i.test(c.message ?? ""))
+    ? "robot-error"
+    : "defect";
+}
+
 /** Thrown to stop a screen early: later checks depend on the page having loaded. */
 class StopScreen extends Error {}
 
@@ -238,7 +245,7 @@ async function attemptScreen(
     title: screen.title ?? screen.name,
     environment: env.name,
     url,
-    status: checks.some((c) => c.status === "fail") ? "fail" : "pass",
+    status: checks.some((c) => c.status === "fail") ? "defect" : "passed",
     durationMs: Date.now() - started,
     checks,
     consoleErrors,
@@ -255,20 +262,20 @@ export async function runScreen(
   screen: Screen,
   storageState: StorageState | undefined,
 ): Promise<ScreenResult> {
-  const maxAttempts = ctx.catalog.settings.retries + 1;
+  const maxAttempts = 2;
   let attempt = 0;
   let failedBefore = false;
   for (;;) {
     attempt++;
     const r = await attemptScreen(ctx, env, screen, storageState);
     const { page, close, ...result } = r;
-    if (result.status === "fail" && attempt < maxAttempts) {
+    if ((result.status === "defect" || result.status === "robot-error" || result.status === "fail") && attempt < maxAttempts) {
       failedBefore = true;
       await close();
       continue;
     }
     let screenshot: string | undefined;
-    if (result.status === "fail" && page) {
+    if ((result.status === "defect" || result.status === "robot-error" || result.status === "fail") && page) {
       const rel = path.posix.join("screenshots", ctx.runId, `${env.name}__${screen.name}.png`);
       try {
         await mkdir(path.dirname(path.join(ctx.resultsDir, rel)), { recursive: true });
@@ -279,6 +286,7 @@ export async function runScreen(
       }
     }
     await close();
-    return { ...result, attempts: attempt, flaky: failedBefore && result.status === "pass", screenshot };
+    const status = result.status === "passed" && failedBefore ? "flaky" : result.status === "defect" ? classifyFailure(result.checks) : result.status;
+    return { ...result, status, attempts: attempt, flaky: status === "flaky", screenshot };
   }
 }

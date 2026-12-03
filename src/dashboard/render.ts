@@ -1,4 +1,4 @@
-import type { CheckResult, RunResult, ScreenResult } from "../types.js";
+﻿import type { CheckResult, RunResult, ScreenResult } from "../types.js";
 
 export const esc = (s: unknown): string =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -42,7 +42,7 @@ tr:last-child td{border-bottom:0}
 details.fail{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--fail);border-radius:10px;margin-bottom:12px}
 details.fail>summary{cursor:pointer;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
 details.fail>summary::-webkit-details-marker{display:none}
-details.fail>summary::before{content:"▸";color:var(--muted)}details.fail[open]>summary::before{content:"▾"}
+details.fail>summary::before{content:"â–¸";color:var(--muted)}details.fail[open]>summary::before{content:"â–¾"}
 .body{padding:0 16px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 @media(max-width:800px){.body{grid-template-columns:1fr}}
 .checks{list-style:none;margin:0;padding:0}.checks li{padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
@@ -58,16 +58,17 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
 
 function statusPill(r: ScreenResult | undefined): string {
   if (!r) return `<span class="pill none">n/a</span>`;
-  if (r.status === "fail") return `<span class="pill fail">FAIL</span>`;
-  if (r.flaky) return `<span class="pill flaky" title="Failed first, passed on retry">PASS · flaky</span>`;
-  return `<span class="pill pass">PASS</span>`;
+  if (r.status === "not-run") return `<span class="pill none">NOT RUN</span>`;
+  if (r.status === "defect" || r.status === "robot-error" || r.status === "fail") return `<span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : "DEFECT"}</span>`;
+  if (r.flaky) return `<span class="pill flaky" title="Failed first, passed on retry">PASS Â· flaky</span>`;
+  return `<span class="pill pass">PASSED</span>`;
 }
 
 function checksList(checks: CheckResult[]): string {
   return `<ul class="checks">${checks
     .map(
       (c) =>
-        `<li><span class="${c.status === "pass" ? "ok" : "bad"}">${c.status === "pass" ? "✓" : "✗"}</span> ${esc(c.name)}${
+        `<li><span class="${c.status === "pass" ? "ok" : "bad"}">${c.status === "pass" ? "âœ“" : "âœ—"}</span> ${esc(c.name)}${
           c.message ? `<span class="msg">${esc(c.message)}</span>` : ""
         }</li>`,
     )
@@ -78,7 +79,7 @@ function failureCard(r: ScreenResult, run: RunResult, assetBase: string): string
   const env = run.environments.find((e) => e.name === r.environment);
   const failed = r.checks.filter((c) => c.status === "fail");
   return `<details class="fail" id="${esc(r.environment)}--${esc(r.screen)}"${failed.length ? "" : ""}>
-  <summary><span class="pill fail">FAIL</span><span class="screen-title">${esc(r.title)}</span><span class="muted">on ${esc(env?.label ?? r.environment)}</span><span class="mono">${failed.length} failed check(s)</span></summary>
+  <summary><span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : "DEFECT"}</span><span class="screen-title">${esc(r.title)}</span><span class="muted">on ${esc(env?.label ?? r.environment)}</span><span class="mono">${failed.length} failed check(s)</span></summary>
   <div class="body">
     <div>
       <div class="mono" style="margin-bottom:8px"><a href="${esc(r.url)}">${esc(r.url)}</a></div>
@@ -122,7 +123,7 @@ export interface RenderOptions {
 export function renderRunPage(o: RenderOptions): string {
   const { run, history } = o;
   const s = run.summary;
-  const failures = run.results.filter((r) => r.status === "fail");
+  const failures = run.results.filter((r) => r.status === "defect" || r.status === "robot-error" || r.status === "fail");
   const flaky = run.results.filter((r) => r.flaky);
 
   // Matrix: one row per screen, one column per environment.
@@ -147,18 +148,18 @@ export function renderRunPage(o: RenderOptions): string {
     .map(
       (h) => `<tr><td><a href="${o.runsBase}${esc(h.id)}.html">${esc(fmtDate(h.startedAt))}</a>${h.id === run.id ? ` <span class="mono">(this page)</span>` : ""}</td>
       <td><span class="pill ${h.summary.failed ? "fail" : "pass"}">${h.summary.failed ? `${h.summary.failed} failed` : "all passed"}</span></td>
-      <td>${h.summary.passed}/${h.summary.total} (${h.summary.passRate}%)</td><td>${esc(fmtDuration(h.durationMs))}</td><td class="mono">${esc(h.trigger)}${h.commit ? ` · ${esc(h.commit)}` : ""}</td></tr>`,
+      <td>${h.summary.passed}/${h.summary.total} (${h.summary.passRate}%)</td><td>${esc(fmtDuration(h.durationMs))}</td><td class="mono">${esc(h.trigger)}${h.commit ? ` Â· ${esc(h.commit)}` : ""}</td></tr>`,
     )
     .join("");
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(run.project)} · QA dashboard</title><style>${CSS}</style></head>
+<title>${esc(run.project)} Â· QA dashboard</title><link rel="icon" href="${o.assetBase}alfredo-icon.png"><style>${CSS}</style></head>
 <body><div class="wrap">
 <header>
-  <div class="brand"><div class="logo" aria-hidden="true">🤖</div><div><h1>${esc(run.project)} · QA robot dashboard</h1>
-  <div class="sub">${o.isLatest ? "Latest run" : "Run"} · ${esc(fmtDate(run.startedAt))} · took ${esc(fmtDuration(run.durationMs))} · triggered by ${esc(run.trigger)}${run.commit ? ` · ${esc(run.commit)}` : ""}${o.isLatest ? "" : ` · <a href="${o.homeHref}">back to latest</a>`}</div></div></div>
-  <span class="badge ${s.failed ? "fail" : "pass"}">${s.failed ? `● ${s.failed} screen${s.failed > 1 ? "s" : ""} failing` : "● All screens passing"}</span>
+  <div class="brand"><img class="logo" src="${o.assetBase}alfredo-icon.png" alt="Alfredo"><div><h1>${esc(run.project)} Â· QA robot dashboard</h1>
+  <div class="sub">${o.isLatest ? "Latest run" : "Run"} Â· ${esc(fmtDate(run.startedAt))} Â· took ${esc(fmtDuration(run.durationMs))} Â· triggered by ${esc(run.trigger)}${run.commit ? ` Â· ${esc(run.commit)}` : ""}${o.isLatest ? "" : ` Â· <a href="${o.homeHref}">back to latest</a>`}</div></div></div>
+  <span class="badge ${s.failed ? "fail" : "pass"}">${s.failed ? `â— ${s.failed} screen${s.failed > 1 ? "s" : ""} failing` : "â— All screens passing"}</span>
 </header>
 
 <section class="cards">
@@ -170,17 +171,17 @@ export function renderRunPage(o: RenderOptions): string {
   <div class="card"><div class="n">${s.checksPassed}/${s.checks}</div><div class="l">individual checks passed</div></div>
 </section>
 
-<h2>Screens × environments</h2>
+<h2>Screens Ã— environments</h2>
 ${matrix}
 
 <h2>Failures (${failures.length})</h2>
-${failures.length ? failures.map((r) => failureCard(r, run, o.assetBase)).join("") : `<div class="empty">No failures in this run. 🎉</div>`}
+${failures.length ? failures.map((r) => failureCard(r, run, o.assetBase)).join("") : `<div class="empty">No failures in this run. ðŸŽ‰</div>`}
 
 <h2>Pass rate, last ${history.length} run${history.length === 1 ? "" : "s"}</h2>
 ${historyBars(history, run.id, o.runsBase)}
 <h2>Run history</h2>
 <table><thead><tr><th>Started</th><th>Result</th><th>Screens passed</th><th>Duration</th><th>Trigger</th></tr></thead><tbody>${historyRows}</tbody></table>
 
-<footer>Generated by Alfredo · a reference implementation of an end-to-end QA robot · demo target: saucedemo.com &amp; the-internet.herokuapp.com</footer>
+<footer>Generated by Alfredo Â· a reference implementation of an end-to-end QA robot Â· demo target: saucedemo.com &amp; the-internet.herokuapp.com</footer>
 </div></body></html>`;
 }

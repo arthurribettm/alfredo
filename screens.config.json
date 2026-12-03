@@ -2,7 +2,6 @@
   "project": "Alfredo demo",
   "settings": {
     "timeoutMs": 15000,
-    "retries": 1,
     "concurrency": 2,
     "historyLimit": 14,
     "acceptStatus": [404],
@@ -35,6 +34,7 @@
   "screens": [
     {
       "name": "login-page",
+      "module": "authentication",
       "title": "Login page",
       "path": "/",
       "waitFor": "#login-button",
@@ -46,6 +46,7 @@
     },
     {
       "name": "inventory",
+      "module": "shopping",
       "title": "Product list",
       "path": "/inventory.html",
       "login": true,
@@ -58,6 +59,7 @@
     },
     {
       "name": "inventory-sort-price",
+      "module": "shopping",
       "title": "Sort by price (low to high)",
       "path": "/inventory.html",
       "login": true,
@@ -67,6 +69,7 @@
     },
     {
       "name": "product-details",
+      "module": "shopping",
       "title": "Product details",
       "path": "/inventory-item.html?id=4",
       "login": true,
@@ -80,6 +83,7 @@
     },
     {
       "name": "product-link",
+      "module": "shopping",
       "title": "Open a product from the list",
       "path": "/inventory.html",
       "login": true,
@@ -90,6 +94,7 @@
     },
     {
       "name": "add-to-cart",
+      "module": "shopping",
       "title": "Add a product to the cart",
       "path": "/inventory.html",
       "login": true,
@@ -102,6 +107,7 @@
     },
     {
       "name": "menu",
+      "module": "shopping",
       "title": "Side menu",
       "path": "/inventory.html",
       "login": true,
@@ -114,6 +120,7 @@
     },
     {
       "name": "cart",
+      "module": "shopping",
       "title": "Cart",
       "path": "/cart.html",
       "login": true,
@@ -122,6 +129,7 @@
     },
     {
       "name": "checkout-info",
+      "module": "checkout",
       "title": "Checkout: your information",
       "path": "/checkout-step-one.html",
       "login": true,
@@ -140,6 +148,7 @@
     },
     {
       "name": "checkout-overview",
+      "module": "checkout",
       "title": "Checkout: overview",
       "path": "/checkout-step-two.html",
       "login": true,
@@ -148,6 +157,7 @@
     },
     {
       "name": "checkout-complete",
+      "module": "checkout",
       "title": "Checkout: complete",
       "path": "/checkout-complete.html",
       "login": true,
@@ -156,6 +166,7 @@
     },
     {
       "name": "the-internet-login",
+      "module": "practice",
       "title": "the-internet: login form",
       "path": "https://the-internet.herokuapp.com/login",
       "environments": ["server-a"],
@@ -164,6 +175,7 @@
     },
     {
       "name": "the-internet-checkboxes",
+      "module": "practice",
       "title": "the-internet: checkboxes",
       "path": "https://the-internet.herokuapp.com/checkboxes",
       "environments": ["server-a"],
@@ -172,6 +184,7 @@
     },
     {
       "name": "the-internet-add-remove",
+      "module": "practice",
       "title": "the-internet: add and remove elements",
       "path": "https://the-internet.herokuapp.com/add_remove_elements/",
       "environments": ["server-a"],

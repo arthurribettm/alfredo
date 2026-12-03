@@ -7,7 +7,7 @@ The dashboard is what turns a robot into a team habit. If people have to dig thr
 ## What it shows
 
 - **Headline**: one badge, green or red, and the time of the run.
-- **Summary cards**: screen checks, passed, failed, flaky, pass rate, individual checks passed.
+- **Summary cards**: screen checks, passed, defects, robot errors, not run, flaky, pass rate, individual checks passed.
 - **Screens × environments matrix**: one row per screen, one column per server. Failed cells link to the failure details.
 - **Failures**: for each, the failed checks with expected-versus-actual, the console errors and failed requests, and the **full-page screenshot** taken at the moment of failure.
 - **History**: pass rate bars for the last N runs and a table of runs. Each bar and each row opens the full page of that run.
@@ -36,6 +36,8 @@ Design decisions worth copying:
 - **All text is HTML-escaped.** Failure messages contain page content, and page content is untrusted.
 
 The renderer is a single file, [`src/dashboard/render.ts`](../src/dashboard/render.ts). To change the look, edit the CSS string at the top. To add a section, add a function that returns an HTML string.
+
+Create a PDF from the latest dashboard with `npm run report:pdf`; it writes `reports/dashboard.pdf`. The robot also writes a daily CSV at `results/YYYY-MM-DD.csv`, updating rows with the same screen and environment when you rerun it. For a chat integration, set `ALFREDO_WEBHOOK_URL`; the robot sends a JSON POST. Without a URL, it prints a dry-run summary.
 
 ## Reading it every morning (a 2-minute routine)
 
