@@ -1,0 +1,183 @@
+{
+  "project": "Alfredo demo",
+  "settings": {
+    "timeoutMs": 15000,
+    "retries": 1,
+    "concurrency": 2,
+    "historyLimit": 14,
+    "acceptStatus": [404],
+    "ignoreConsoleErrors": ["Permissions policy violation: unload"],
+    "ignoreRequests": ["backtrace\\.io", "google-analytics\\.com", "optimizely\\.com"]
+  },
+  "auth": {
+    "path": "/",
+    "steps": [
+      { "action": "fill", "selector": "#user-name", "value": "{{username}}" },
+      { "action": "fill", "selector": "#password", "value": "{{password}}" },
+      { "action": "click", "selector": "#login-button" }
+    ],
+    "waitFor": ".inventory_list"
+  },
+  "environments": [
+    {
+      "name": "server-a",
+      "label": "Server A (standard_user)",
+      "baseUrl": "https://www.saucedemo.com",
+      "credentials": { "username": "standard_user", "password": "secret_sauce" }
+    },
+    {
+      "name": "server-b",
+      "label": "Server B (problem_user)",
+      "baseUrl": "https://www.saucedemo.com",
+      "credentials": { "username": "problem_user", "password": "secret_sauce" }
+    }
+  ],
+  "screens": [
+    {
+      "name": "login-page",
+      "title": "Login page",
+      "path": "/",
+      "waitFor": "#login-button",
+      "elements": [
+        { "selector": ".login_logo", "text": "Swag Labs" },
+        { "selector": "#user-name" },
+        { "selector": "#password" }
+      ]
+    },
+    {
+      "name": "inventory",
+      "title": "Product list",
+      "path": "/inventory.html",
+      "login": true,
+      "waitFor": ".inventory_list",
+      "elements": [
+        { "selector": ".inventory_item", "count": 6, "description": "6 products listed" },
+        { "selector": ".inventory_item_img img", "uniqueAttribute": "src", "description": "each product has its own image" },
+        { "selector": ".shopping_cart_link" }
+      ]
+    },
+    {
+      "name": "inventory-sort-price",
+      "title": "Sort by price (low to high)",
+      "path": "/inventory.html",
+      "login": true,
+      "waitFor": ".inventory_list",
+      "steps": [{ "action": "select", "selector": ".product_sort_container", "value": "lohi" }],
+      "elements": [{ "selector": ".inventory_item_price", "text": "$7.99", "description": "cheapest product first" }]
+    },
+    {
+      "name": "product-details",
+      "title": "Product details",
+      "path": "/inventory-item.html?id=4",
+      "login": true,
+      "waitFor": ".inventory_details_name",
+      "elements": [
+        { "selector": ".inventory_details_name", "text": "Sauce Labs Backpack" },
+        { "selector": ".inventory_details_price", "text": "$29.99" },
+        { "selector": ".inventory_details_img", "attributeNotEmpty": "src" },
+        { "selector": "#add-to-cart" }
+      ]
+    },
+    {
+      "name": "product-link",
+      "title": "Open a product from the list",
+      "path": "/inventory.html",
+      "login": true,
+      "waitFor": ".inventory_list",
+      "steps": [{ "action": "click", "selector": "#item_4_title_link" }],
+      "expectUrl": "inventory-item\\.html\\?id=4",
+      "elements": [{ "selector": ".inventory_details_name", "text": "Sauce Labs Backpack" }]
+    },
+    {
+      "name": "add-to-cart",
+      "title": "Add a product to the cart",
+      "path": "/inventory.html",
+      "login": true,
+      "waitFor": ".inventory_list",
+      "steps": [{ "action": "click", "selector": "#add-to-cart-sauce-labs-backpack" }],
+      "elements": [
+        { "selector": ".shopping_cart_badge", "text": "1", "description": "cart badge shows 1" },
+        { "selector": "#remove-sauce-labs-backpack", "description": "button turns into Remove" }
+      ]
+    },
+    {
+      "name": "menu",
+      "title": "Side menu",
+      "path": "/inventory.html",
+      "login": true,
+      "waitFor": ".inventory_list",
+      "steps": [{ "action": "click", "selector": "#react-burger-menu-btn" }],
+      "elements": [
+        { "selector": "#logout_sidebar_link", "text": "Logout" },
+        { "selector": "#reset_sidebar_link" }
+      ]
+    },
+    {
+      "name": "cart",
+      "title": "Cart",
+      "path": "/cart.html",
+      "login": true,
+      "waitFor": ".cart_list",
+      "elements": [{ "selector": "#checkout" }, { "selector": "#continue-shopping" }]
+    },
+    {
+      "name": "checkout-info",
+      "title": "Checkout: your information",
+      "path": "/checkout-step-one.html",
+      "login": true,
+      "waitFor": "#first-name",
+      "steps": [
+        { "action": "fill", "selector": "#first-name", "value": "Alfredo" },
+        { "action": "fill", "selector": "#last-name", "value": "Robot" },
+        { "action": "fill", "selector": "#postal-code", "value": "01310" }
+      ],
+      "elements": [
+        { "selector": "#first-name", "value": "Alfredo" },
+        { "selector": "#last-name", "value": "Robot", "description": "last name keeps what was typed" },
+        { "selector": "#postal-code", "value": "01310" },
+        { "selector": "#continue" }
+      ]
+    },
+    {
+      "name": "checkout-overview",
+      "title": "Checkout: overview",
+      "path": "/checkout-step-two.html",
+      "login": true,
+      "waitFor": ".summary_info",
+      "elements": [{ "selector": "#finish" }, { "selector": ".summary_total_label" }]
+    },
+    {
+      "name": "checkout-complete",
+      "title": "Checkout: complete",
+      "path": "/checkout-complete.html",
+      "login": true,
+      "waitFor": "#checkout_complete_container",
+      "elements": [{ "selector": ".complete-header", "text": "Thank you for your order" }]
+    },
+    {
+      "name": "the-internet-login",
+      "title": "the-internet: login form",
+      "path": "https://the-internet.herokuapp.com/login",
+      "environments": ["server-a"],
+      "waitFor": "#login",
+      "elements": [{ "selector": "#username" }, { "selector": "#password" }, { "selector": "button[type=submit]" }]
+    },
+    {
+      "name": "the-internet-checkboxes",
+      "title": "the-internet: checkboxes",
+      "path": "https://the-internet.herokuapp.com/checkboxes",
+      "environments": ["server-a"],
+      "waitFor": "#checkboxes",
+      "elements": [{ "selector": "#checkboxes input[type=checkbox]", "count": 2 }]
+    },
+    {
+      "name": "the-internet-add-remove",
+      "title": "the-internet: add and remove elements",
+      "path": "https://the-internet.herokuapp.com/add_remove_elements/",
+      "environments": ["server-a"],
+      "waitFor": "button[onclick='addElement()']",
+      "steps": [{ "action": "click", "selector": "button[onclick='addElement()']" }],
+      "elements": [{ "selector": ".added-manually", "count": 1, "description": "one element was added" }]
+    }
+  ]
+}

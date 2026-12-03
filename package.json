@@ -1,0 +1,32 @@
+{
+  "name": "alfredo",
+  "version": "1.0.0",
+  "description": "Build your own QA robot: a config-driven Playwright runner, a static dashboard and a step-by-step guide.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "robot": "tsx src/run.ts",
+    "dashboard": "tsx src/dashboard/build.ts",
+    "demo": "tsx src/run.ts --exit-zero && tsx src/dashboard/build.ts",
+    "triage": "tsx scripts/triage.ts",
+    "roi": "tsx scripts/roi.ts",
+    "screenshots": "tsx scripts/screenshot-dashboard.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "npm run typecheck && npm run test",
+    "install:browsers": "playwright install --with-deps chromium"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

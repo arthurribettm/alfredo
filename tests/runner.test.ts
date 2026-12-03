@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { chromium, type Browser } from "playwright";
+import { parseCatalog } from "../src/config.js";
+import { loginOnce, runScreen, type RunContext } from "../src/runner.js";
+
+/** A tiny local "system under test" so the robot is tested without touching the internet. */
+const pages: Record<string, { status?: number; html: string }> = {
+  "/ok": {
+    html: `<h1 id="title">Hello</h1><img src="/a.png"><img src="/b.png"><button id="go">Go</button>`,
+  },
+  "/dup": { html: `<h1 id="title">Hello</h1><img src="/a.png"><img src="/a.png">` },
+  "/console": { html: `<h1 id="title">Hello</h1><script>console.error("boom from the page")</script>` },
+  "/broken-request": { html: `<h1 id="title">Hello</h1><script>fetch("/api/missing")</script>` },
+  "/missing": { status: 500, html: "<h1>oops</h1>" },
+  "/never-loads": { html: `<p>blank</p>` },
+  "/login": { html: `<input id="u"><button id="in" onclick="document.cookie='s=1';location='/private'">in</button>` },
+  "/private": { html: `<h1 id="secret">Private area</h1>` },
+};
+/** Pages whose answer changes between requests. */
+let flakyHits = 0;
+const dynamic: Record<string, () => { status?: number; html: string }> = {
+  "/flaky": () => (++flakyHits === 1 ? { html: "<p>not yet</p>" } : { html: `<h1 id="title">ready</h1>` }),
+};
+
+let server: Server;
+let baseUrl: string;
+let browser: Browser;
+let outDir: string;
+
+before(async () => {
+  server = createServer((req, res) => {
+    const url = (req.url ?? "/").split("?")[0]!;
+    if (url.endsWith(".png")) {
+      res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from("iVBORw0KGgo=", "base64"));
+      return;
+    }
+    const page = dynamic[url]?.() ?? pages[url];
+    if (!page) {
+      res.writeHead(404).end("not found");
+      return;
+    }
+    res.writeHead(page.status ?? 200, { "content-type": "text/html" }).end(page.html);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  browser = await chromium.launch();
+  outDir = await mkdtemp(path.join(tmpdir(), "alfredo-test-"));
+});
+
+after(async () => {
+  await browser.close();
+  server.close();
+  await rm(outDir, { recursive: true, force: true });
+});
+
+function setup(screen: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const catalog = parseCatalog({
+    settings: { timeoutMs: 2500, retries: 0 },
+    environments: [{ name: "local", baseUrl }],
+    screens: [{ name: "s", waitFor: "#title", ...screen }],
+    ...extra,
+  });
+  const ctx: RunContext = { browser, catalog, resultsDir: outDir, runId: "test-run" };
+  return { ctx, env: catalog.environments[0]!, screen: catalog.screens[0]! };
+}
+
+test("a healthy screen passes and takes no screenshot", async () => {
+  const { ctx, env, screen } = setup({
+    path: "/ok",
+    elements: [
+      { selector: "#title", text: "Hello" },
+      { selector: "img", count: 2, uniqueAttribute: "src" },
+    ],
+    steps: [{ action: "click", selector: "#go" }],
+  });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "pass", JSON.stringify(r.checks));
+  assert.equal(r.screenshot, undefined);
+  assert.ok(r.checks.length >= 6);
+});
+
+test("duplicated images are caught by uniqueAttribute and a screenshot is saved", async () => {
+  const { ctx, env, screen } = setup({ path: "/dup", elements: [{ selector: "img", uniqueAttribute: "src" }] });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "fail");
+  assert.match(r.checks.find((c) => c.status === "fail")!.message!, /not unique/);
+  assert.ok(r.screenshot);
+  assert.ok((await stat(path.join(outDir, r.screenshot!))).size > 0);
+});
+
+test("wrong text is reported with expected and actual", async () => {
+  const { ctx, env, screen } = setup({ path: "/ok", elements: [{ selector: "#title", text: "Goodbye" }] });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "fail");
+  assert.match(r.checks.find((c) => c.status === "fail")!.message!, /expected text "Goodbye", found "Hello"/);
+});
+
+test("console errors fail the screen", async () => {
+  const { ctx, env, screen } = setup({ path: "/console" });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "fail");
+  assert.deepEqual(r.consoleErrors, ["boom from the page"]);
+});
+
+test("ignored console errors do not fail the screen", async () => {
+  const { ctx, env, screen } = setup({ path: "/console" }, { settings: { timeoutMs: 2500, retries: 0, ignoreConsoleErrors: ["boom"] } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "pass");
+});
+
+test("failed network requests fail the screen", async () => {
+  const { ctx, env, screen } = setup({ path: "/broken-request" });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "fail");
+  assert.match(r.failedRequests[0]!, /api\/missing \(HTTP 404\)/);
+});
+
+test("an HTTP error on navigation fails the screen", async () => {
+  const { ctx, env, screen } = setup({ path: "/missing", waitFor: "h1" });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "fail");
+  assert.equal(r.checks[0]!.name, "page opens");
+  assert.match(r.checks[0]!.message!, /HTTP 500/);
+});
+
+test("acceptStatus allows SPA-style 404 deep links", async () => {
+  const { ctx, env, screen } = setup({ path: "/missing", waitFor: "h1" }, { settings: { timeoutMs: 2500, retries: 0, acceptStatus: [500] } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "pass", JSON.stringify(r.checks));
+});
+
+test("a screen that never shows its wait-for selector fails", async () => {
+  const { ctx, env, screen } = setup({ path: "/never-loads" });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "fail");
+  assert.ok(r.checks.some((c) => c.name.startsWith("loaded:") && c.status === "fail"));
+});
+
+test("login runs once and screens reuse the session", async () => {
+  const { ctx, env, screen } = setup(
+    { path: "/private", waitFor: "#secret", login: true },
+    {
+      auth: {
+        path: "/login",
+        steps: [{ action: "fill", selector: "#u", value: "{{username}}" }, { action: "click", selector: "#in" }],
+        waitFor: "#secret",
+      },
+      environments: [{ name: "local", baseUrl, credentials: { username: "x", password: "y" } }],
+    },
+  );
+  const state = await loginOnce(browser, ctx.catalog, env);
+  assert.ok(state.cookies.some((c) => c.name === "s"));
+  const r = await runScreen(ctx, env, screen, state);
+  assert.equal(r.status, "pass", JSON.stringify(r.checks));
+});
+
+test("retries mark a screen that fails once and then passes as flaky", async () => {
+  const { ctx, env, screen } = setup({ path: "/flaky" }, { settings: { timeoutMs: 1500, retries: 1 } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "pass");
+  assert.equal(r.flaky, true);
+  assert.equal(r.attempts, 2);
+});
