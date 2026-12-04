@@ -1,4 +1,4 @@
-﻿import type { CheckResult, RunResult, ScreenResult } from "../types.js";
+import type { CheckResult, RunResult, ScreenResult } from "../types.js";
 
 export const esc = (s: unknown): string =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -42,7 +42,7 @@ tr:last-child td{border-bottom:0}
 details.fail{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--fail);border-radius:10px;margin-bottom:12px}
 details.fail>summary{cursor:pointer;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
 details.fail>summary::-webkit-details-marker{display:none}
-details.fail>summary::before{content:"â–¸";color:var(--muted)}details.fail[open]>summary::before{content:"â–¾"}
+details.fail>summary::before{content:"▸";color:var(--muted)}details.fail[open]>summary::before{content:"▾"}
 .body{padding:0 16px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 @media(max-width:800px){.body{grid-template-columns:1fr}}
 .checks{list-style:none;margin:0;padding:0}.checks li{padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
@@ -68,7 +68,7 @@ function checksList(checks: CheckResult[]): string {
   return `<ul class="checks">${checks
     .map(
       (c) =>
-        `<li><span class="${c.status === "pass" ? "ok" : "bad"}">${c.status === "pass" ? "âœ“" : "âœ—"}</span> ${esc(c.name)}${
+        `<li><span class="${c.status === "pass" ? "ok" : "bad"}">${c.status === "pass" ? "✓" : "✗"}</span> ${esc(c.name)}${
           c.message ? `<span class="msg">${esc(c.message)}</span>` : ""
         }</li>`,
     )
@@ -159,7 +159,7 @@ export function renderRunPage(o: RenderOptions): string {
 <header>
   <div class="brand"><img class="logo" src="${o.assetBase}alfredo-icon.png" alt="Alfredo"><div><h1>${esc(run.project)} · QA robot dashboard</h1>
   <div class="sub">${o.isLatest ? "Latest run" : "Run"} · ${esc(fmtDate(run.startedAt))} · took ${esc(fmtDuration(run.durationMs))} · triggered by ${esc(run.trigger)}${run.commit ? ` · ${esc(run.commit)}` : ""}${o.isLatest ? "" : ` · <a href="${o.homeHref}">back to latest</a>`}</div></div></div>
-  <span class="badge ${s.failed ? "fail" : "pass"}">${s.failed ? `â— ${s.failed} screen${s.failed > 1 ? "s" : ""} failing` : "â— All screens passing"}</span>
+  <span class="badge ${s.failed ? "fail" : "pass"}">${s.failed ? `● ${s.failed} screen${s.failed > 1 ? "s" : ""} failing` : "● All screens passing"}</span>
 </header>
 
 <section class="cards">
@@ -171,11 +171,11 @@ export function renderRunPage(o: RenderOptions): string {
   <div class="card"><div class="n">${s.checksPassed}/${s.checks}</div><div class="l">individual checks passed</div></div>
 </section>
 
-<h2>Screens Ã— environments</h2>
+<h2>Screens × environments</h2>
 ${matrix}
 
 <h2>Failures (${failures.length})</h2>
-${failures.length ? failures.map((r) => failureCard(r, run, o.assetBase)).join("") : `<div class="empty">No failures in this run. ðŸŽ‰</div>`}
+${failures.length ? failures.map((r) => failureCard(r, run, o.assetBase)).join("") : `<div class="empty">No failures in this run. 🎉</div>`}
 
 <h2>Pass rate, last ${history.length} run${history.length === 1 ? "" : "s"}</h2>
 ${historyBars(history, run.id, o.runsBase)}
