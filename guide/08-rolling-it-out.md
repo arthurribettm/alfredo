@@ -25,7 +25,7 @@ Key points: it is **small** (10 screens), **cheap** (open source, one week), **s
 | "It will replace QA." | It replaces the repetitive script, so QA spends time on exploratory testing. QA owns the catalog. |
 | "We have no time." | The robot starts paying back after about 2 to 10 weeks (chapter 01). Start with the screens that cost the most time. |
 | "What about security?" | A dedicated low-privilege test account, secrets in the secret store, nothing in the repository, test data only. |
-| "We tried Selenium once and it died." | It usually dies from nobody owning it and no visible results. The dashboard and the owner are the answer. |
+| "We tried test automation once and it died." | It usually dies from nobody owning it and no visible results. The dashboard and the owner are the answer. |
 
 ## The first 30 days
 
@@ -58,7 +58,7 @@ A simple tracking table:
 | Month | Manual rounds avoided | Hours per round | Hours given back | Regressions caught early |
 |---|---:|---:|---:|---:|
 | Month 1 | 8 | 3.5 | 28 | 3 |
-| Month 2 | 9 | 3.5 | 31.5 | 2 |
+| Month 2 | 6 | 3.5 | 21 | 2 |
 
 (The numbers are examples. Use yours.)
 

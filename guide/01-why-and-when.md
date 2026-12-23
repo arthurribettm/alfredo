@@ -25,9 +25,8 @@ Assumes **40 hours to build and stabilise the first version** (about one focused
 | 3.5 | 2 | 7.0 | 322 | 5.7 weeks |
 | 3.5 | 5 | 17.5 | 805 | 2.3 weeks |
 | 4.0 | 5 | 20.0 | 920 | 2.0 weeks |
-| 3.5 | 9 | 31.5 | 1,449 | 1.3 weeks |
 
-For scale: the production robot this guide is based on replaced a 3 to 4 hour manual round and gave back more than 30 hours a week to the team. At 3.5 hours per round, that is a bit more than eight rounds a week once you count every release, hotfix and server.
+These rows are examples of the formula, not measured results. Use your own timings.
 
 Run your own numbers:
 
