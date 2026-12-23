@@ -4,11 +4,28 @@
 
 ![CI](https://github.com/arthurribettm/alfredo/actions/workflows/alfredo.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-Alfredo is my reference Playwright robot. It checks public practice sites, retries failed screens, saves evidence, and builds a dashboard. I wrote this repo from scratch; it is a small example of the ideas behind my production version.
+A Playwright and TypeScript test robot that tells a product defect apart from its own failure.
+
+It opens each screen, repeats the ones that fail, saves a screenshot as evidence, and publishes a dashboard. I wrote this public version from scratch, against practice sites, to show the ideas behind the robot I built and run at work.
 
 ![Dashboard](docs/assets/dashboard.png)
 
-[Live dashboard](https://arthurribettm.github.io/alfredo/), rebuilt by GitHub Actions on every run.
+**[Open the live dashboard](https://arthurribettm.github.io/alfredo/)**, rebuilt by GitHub Actions on every run.
+
+**The red results are deliberate:** SauceDemo plants defects in its `problem_user` account, and the robot is there to find them.
+
+## How it reads a failure
+
+| First try | Second try | Reported as |
+|---|---|---|
+| Passed | Not needed | Passed |
+| Failed | Passed | Unstable: it passed on the retry, and stays flagged |
+| Failed | Failed, the screen is wrong | Product defect, with a screenshot |
+| Robot stopped | Robot stopped | Robot failure, counted separately from the product |
+
+Each defect opens to the failed check beside its screenshot:
+
+![Detail of a failed product list: every product shows the same photo](docs/assets/failure-detail.png)
 
 ## Run it
 
@@ -19,7 +36,7 @@ npm run robot
 npm run dashboard
 ```
 
-Open `site/index.html`. The sample catalog uses SauceDemo and the-internet.herokuapp.com. The `problem_user` account on SauceDemo is expected to produce defects.
+Open `site/index.html`. The sample catalog uses SauceDemo and the-internet.herokuapp.com.
 
 Run a module, several modules, or selected screens:
 
@@ -33,7 +50,7 @@ Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full
 
 ## The production version
 
-I built Alfredo at work to handle regression checks for a business application. A full run covers more than 100 screens in about 90 minutes, across four environments: three staging environments and one local environment. The codebase has about 11,000 lines of TypeScript, 34 test files, and five custom reporters.
+I built Alfredo at work to handle regression checks for a business application. A full run covers more than 100 screens in about 90 minutes, across three environments. The codebase has about 11,000 lines of TypeScript, 34 test files, and five custom reporters.
 
 It runs on Windows Task Scheduler on weekdays. Operators can run one module, several modules, a list of screens, or the full suite. Each failed screen is retried once. Reproduced application failures become product defects; robot failures get their own status and do not count against the product. "Not run" is separate from "failed."
 
