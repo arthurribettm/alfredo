@@ -168,3 +168,14 @@ footer { padding-block: 2rem; color: var(--soft); font-size: 0.875rem; }
   .versus { grid-template-columns: minmax(0, 1fr); }
   table { font-size: 0.8125rem; }
 }
+
+/* The blind test closes the left column, level with the right one. */
+.answer { display: flex; flex-direction: column; }
+.proof { margin-top: auto; padding-top: 2rem; }
+.proof a { display: block; max-width: 34ch; font-size: 1.125rem; }
+.proof .squares { margin: 1rem 0 0; max-width: 20rem; }
+.rule { margin-block: 0.75rem; max-width: 70ch; }
+.call summary { font-size: 0.875rem; color: var(--soft); }
+.call code { display: block; overflow-wrap: anywhere; }
+.proof .squares .hit { background: var(--navy); }
+.proof .squares .miss { box-shadow: inset 0 0 0 3px var(--red); }

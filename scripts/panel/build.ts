@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { ENVIRONMENTS, RELEASE_NOTES } from "../../demo-app/src/versions.js";
 import { loadClean, loadCriterion, loadKey, score } from "../score.js";
+import { headline, step } from "./words.js";
 
 const ENVS = ["production", "staging", "development"] as const;
 type Env = (typeof ENVS)[number];
@@ -68,7 +69,7 @@ export function buildPage(run: Run, blind: Run): string {
   if (run.formatVersion !== 1) throw new Error(`run.json format ${run.formatVersion}; this page reads 1`);
   const moduleOf = new Map(run.screens.map((s) => [s.id, s.module]));
   const modules = [...new Set(run.screens.map((s) => s.module))];
-  const findings = [...run.findings].sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3) || a.title.localeCompare(b.title));
+  const findings = [...run.findings].sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3) || headline(a).localeCompare(headline(b)));
   const groups = GROUPS.map((g) => ({ ...g, items: findings.filter((f) => situationOf(run, f) === g.key) }));
   const size = (key: Situation) => groups.find((g) => g.key === key)!.items.length;
   const modulesOf = (f: Finding) => [...new Set(f.evidence.map((e) => moduleOf.get(e.screen) ?? "home"))];
@@ -82,7 +83,7 @@ export function buildPage(run: Run, blind: Run): string {
     : value === "go" ? "No new problem was found in 4.3." : "The run has open questions or did not cover everything.";
   const notes = RELEASE_NOTES.find((n) => n.version === ENVIRONMENTS.staging.version)?.changes ?? [];
 
-  const worst = broke.slice(0, 3).map((f) => `<li><a href="#${f.id}">${esc(f.title)}</a></li>`).join("");
+  const worst = broke.slice(0, 3).map((f) => `<li><a href="#${f.id}">${esc(headline(f))}</a></li>`).join("");
   const tally = [
     ["new", "new in 4.3", size("new")],
     ["known", "already in production", size("known")],
@@ -93,7 +94,7 @@ export function buildPage(run: Run, blind: Run): string {
     const e = lead(f);
     return `<li data-env="${f.environments.join(" ")}" data-module="${modulesOf(f).join(" ")}" data-situation="${key}">
 <a href="#${f.id}"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span>
-<span class="what"><strong>${esc(f.title)}</strong><span class="got">Expected ${esc(clip(e.expected, 70))}</span><span class="got">Got <b>${esc(clip(e.observed, 70))}</b></span></span>
+<span class="what"><strong>${esc(headline(f))}</strong><span class="got">Expected ${esc(clip(e.expected, 70))}</span><span class="got">Got <b>${esc(clip(e.observed, 70))}</b></span></span>
 <span class="where">${sentence(moduleOf.get(e.screen) ?? "home")}<span>${esc(f.environments.join(", "))}</span></span></a></li>`;
   };
 
@@ -119,14 +120,15 @@ export function buildPage(run: Run, blind: Run): string {
 <h3>${sentence(e.screen)} <span>${esc(envs.join(", "))}</span></h3>
 <dl class="versus"><div><dt>Expected</dt><dd>${esc(e.expected)}</dd></div><div class="bad"><dt>Got</dt><dd>${esc(e.observed)}</dd></div></dl>
 <p>Signed in as <strong>${esc(e.profile)}</strong>. Page <code>${esc(e.path)}</code></p>
-<h4>Steps</h4><ol>${e.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
+<h4>Steps</h4><ol>${e.steps.map((raw) => { const { words, call } = step(raw); return `<li>${esc(words)}${call ? `<details class="call"><summary>Request</summary><code>${esc(call)}</code></details>` : ""}</li>`; }).join("")}</ol>
 ${shot}</div>`;
     };
     const rest = all.slice(1);
     return `<article class="finding" id="${f.id}" tabindex="-1" aria-labelledby="h-${f.id}">
 <p class="back"><a href="#findings">Back to all findings</a></p>
-<h2 id="h-${f.id}">${esc(f.title)}</h2>
-<p class="facts"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span> ${GROUPS.find((g) => g.key === key)!.title}. Seen in ${esc(f.environments.join(", "))}. Rule from section ${esc(f.spec)} of the specification. <span class="id">${f.id}</span></p>
+<h2 id="h-${f.id}">${esc(headline(f))}</h2>
+<p class="rule"><strong>Rule</strong> ${esc(f.title)}</p>
+<p class="facts"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span> ${GROUPS.find((g) => g.key === key)!.title}. Seen in ${esc(f.environments.join(", "))}. Section ${esc(f.spec)} of the specification. <span class="id">${f.id}</span></p>
 ${block(all[0]!)}
 ${rest.length ? `<details><summary>${count(rest.length, "more place")} where this shows</summary>${rest.map(block).join("")}</details>` : ""}
 </article>`;
@@ -153,7 +155,7 @@ ${rest.length ? `<details><summary>${count(rest.length, "more place")} where thi
     if (ids.length || (result.status !== "passed" && result.status !== "flaky")) return { state: "maybe", text: "to review", ids };
     return { state: "ok", text: "ok", ids };
   };
-  const titleOf = new Map(run.findings.map((f) => [f.id, f.title]));
+  const titleOf = new Map(run.findings.map((f) => [f.id, headline(f)]));
   const link = (id: string, text: string) => `<a href="#${id}" aria-label="${esc(`${text}: ${titleOf.get(id)}`)}">${text}</a>`;
   // One link per finding, so that none is reachable only from the list.
   const cell = ({ ids, text }: { ids: string[]; text: string }) =>
@@ -206,13 +208,13 @@ ${rest.length ? `<details><summary>${count(rest.length, "more place")} where thi
 <h1 id="h-verdict">Can 4.3 ship? <strong>${answer}</strong></h1>
 <p class="reason">${reason}</p>
 <p class="context">Harborline is a made-up wholesale system. Alfredo, a test robot, checked it on ${day}.</p>
+<div class="proof"><a href="#robot">The same robot found ${result.found} of ${result.defects.length} planted defects in a blind test</a><span class="squares" aria-hidden="true">${squares}</span></div>
 </div>
 <div class="change">
 <h2>From production to staging</h2>
 <ul class="tally">${tally.map(([k, label, n]) => `<li class="t-${k}"><b>${n}</b> ${label}</li>`).join("")}</ul>
 ${worst ? `<h3>Worst of the new ones</h3><ul class="worst">${worst}</ul>` : ""}
 ${notes.length ? `<details><summary>What 4.3 was meant to change</summary><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
-<p><a class="more" href="#robot">The same robot found ${result.found} of ${result.defects.length} planted defects in a blind test</a></p>
 </div>
 </section>
 
@@ -240,11 +242,11 @@ ${coverage}
 <h2 id="h-robot">How good is the robot?</h2>
 <p class="claim">In a blind run it found <strong>${result.found} of ${result.defects.length}</strong> planted defects.</p>
 <p class="squares" role="img" aria-label="${result.found} found, ${result.missed.length} missed">${squares}</p>
-<p>One AI session built Harborline and hid the defects in it. Another session of the same model wrote the robot from the specification alone. The robot ran once, and that run is kept unchanged.</p>
+<p>One AI session built Harborline and hid the defects in it. Another session of the same model wrote the robot with the specification and the running system to explore, without seeing the code or the list of defects. It ran several times while being built; the last two full runs gave the same findings, and the last one is kept unchanged.</p>
 <div class="two">
 <div><h3>The ${result.missed.length} it missed</h3><ul class="misses">${misses}</ul></div>
 <div><h3>${count(unplanted.length, "real problem")} nobody planted</h3><ul class="extras">${extras}</ul>
-<p>All four also show up in a build with the planted defects removed. On that build the robot raised no false alarm, and one honest question about the specification.</p>
+<p>All four also show up in a build with the planted defects removed. On that build the robot raised no false alarm. It did raise one question about the specification, marked for review.</p>
 <h3>Do not read too much into it</h3>
 <p>The system is fictional and made with AI. Robot and system come from the same model, so they may share blind spots and habits. Planted defects do not show how it would do on a real system. The rule for counting a defect as found was written after the run.</p></div>
 </div>

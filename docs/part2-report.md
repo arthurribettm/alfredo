@@ -27,7 +27,7 @@
 | Rodada completa a partir deste repositório | 156,9 s, `no-go`, 37 achados |
 | Rodada no sistema limpo | 131,0 s, 108 telas, 926 checagens de regra por ambiente |
 | Achados na rodada às cegas | 37: 15 novos no staging (5 altos), 20 já em produção, 1 corrigido, 1 dúvida da especificação |
-| `npm run check` | 103 de 103 testes passam |
+| `npm run check` | 105 de 105 testes passam |
 | `npm run eval` | passa, sem regressão |
 
 ## Placar

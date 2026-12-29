@@ -10,9 +10,9 @@ A Playwright and TypeScript test robot that answers one question before a releas
 
 It runs against Harborline, a wholesale system with 108 screens in three environments, then publishes a panel with what broke, what was expected, what it got and a screenshot.
 
-**In a blind run it found 20 of 26 planted defects.** It also found 4 real problems nobody planted, and raised no false alarm on a build without the planted ones. It missed 6, and the panel says why.
+**In a blind run it found 20 of 26 planted defects.** It also found 4 real problems nobody planted, and raised no false alarm on a build without the planted ones; it did raise one question about the specification, marked for review. It missed 6, and the panel says why.
 
-Read that with care: Harborline is fictional and made with AI. One session built it and hid the defects, another session of the same model wrote the robot from the [specification](docs/harborline-spec.md) alone. Planted defects do not show how it would do on a real system.
+Read that with care: Harborline is fictional and made with AI. One session built it and hid the defects, another session of the same model wrote the robot with the [specification](docs/harborline-spec.md) and the running system to explore, without seeing the code or the list of defects. Planted defects do not show how it would do on a real system.
 
 ```bash
 npm ci
