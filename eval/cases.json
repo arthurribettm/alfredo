@@ -1,0 +1,586 @@
+{
+  "description": "End-to-end evaluation cases for Alfredo's failure classifier. Expected labels are decided from each fixture's constructed behavior before running the classifier.",
+  "cases": [
+    {
+      "id": "healthy-screen",
+      "description": "Healthy page with interaction and valid assertions",
+      "expected": "passed",
+      "reason": "The page renders cleanly, the click step succeeds, and every element check passes without console or network errors.",
+      "fixture": {
+        "routes": {
+          "/ok": {
+            "html": "<h1 id=\"title\">Dashboard</h1><img src=\"/a.png\"><img src=\"/b.png\"><button id=\"go\" onclick=\"document.body.dataset.clicked='1'\">Go</button>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/ok",
+        "waitFor": "#title",
+        "steps": [{ "action": "click", "selector": "#go" }],
+        "elements": [
+          { "selector": "#title", "text": "Dashboard" },
+          { "selector": "img", "count": 2, "uniqueAttribute": "src" }
+        ]
+      }
+    },
+    {
+      "id": "slow-page-within-timeout",
+      "description": "Slow page that responds and renders within the timeout",
+      "expected": "passed",
+      "reason": "The server and client render slowly, but the page finishes loading cleanly before the configured timeout.",
+      "fixture": {
+        "routes": {
+          "/slow-ok": {
+            "delayMs": 250,
+            "html": "<div id=\"app\">Loading...</div><script>setTimeout(() => { document.getElementById('app').innerHTML = '<h1 id=\"title\">Slow Report</h1><p id=\"total\">$120.00</p>'; }, 150);</script>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/slow-ok",
+        "waitFor": "#title",
+        "elements": [{ "selector": "#total", "text": "$120.00" }]
+      },
+      "settings": {
+        "timeoutMs": 4000
+      }
+    },
+    {
+      "id": "accepted-404-spa-route",
+      "description": "SPA deep link returning an explicitly accepted HTTP 404 that still renders",
+      "expected": "passed",
+      "reason": "Static hosting returns HTTP 404 for the deep link, which is explicitly accepted, and the application renders its loaded marker.",
+      "fixture": {
+        "routes": {
+          "/spa/account": {
+            "status": 404,
+            "html": "<main id=\"app-ready\"><h1>Account details</h1></main>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/spa/account",
+        "waitFor": "#app-ready",
+        "elements": [{ "selector": "h1", "text": "Account details" }]
+      },
+      "settings": {
+        "acceptStatus": [404]
+      }
+    },
+    {
+      "id": "ignored-console-error",
+      "description": "Healthy page with a console error matched by ignoreConsoleErrors",
+      "expected": "passed",
+      "reason": "The only console error is known third-party noise explicitly ignored in the catalog settings.",
+      "fixture": {
+        "routes": {
+          "/ignored-console": {
+            "html": "<h1 id=\"title\">Catalog</h1><script>console.error('third-party analytics script blocked');</script>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/ignored-console",
+        "waitFor": "#title"
+      },
+      "settings": {
+        "ignoreConsoleErrors": ["third-party analytics"]
+      }
+    },
+    {
+      "id": "ignored-failed-request",
+      "description": "Healthy page with a failed background request matched by ignoreRequests",
+      "expected": "passed",
+      "reason": "The failed background request targets an explicitly ignored telemetry endpoint and does not break the screen.",
+      "fixture": {
+        "routes": {
+          "/ignored-net": {
+            "html": "<h1 id=\"title\">Catalog</h1><script>fetch('/telemetry/ping');</script>"
+          },
+          "/telemetry/ping": {
+            "status": 503,
+            "contentType": "text/plain",
+            "body": "unavailable"
+          }
+        }
+      },
+      "screen": {
+        "path": "/ignored-net",
+        "waitFor": "#title"
+      },
+      "settings": {
+        "ignoreRequests": ["/telemetry/"]
+      }
+    },
+    {
+      "id": "fails-first-passes-second-render",
+      "description": "Page misses its loaded marker on the first attempt and renders on retry",
+      "expected": "flaky",
+      "reason": "The screen fails to render on the first attempt and succeeds cleanly on the immediate retry.",
+      "fixture": {
+        "sequence": {
+          "/flaky-render": [
+            { "html": "<p>still warming up</p>" },
+            { "html": "<h1 id=\"title\">Recovered</h1>" }
+          ]
+        }
+      },
+      "screen": {
+        "path": "/flaky-render",
+        "waitFor": "#title"
+      },
+      "settings": {
+        "timeoutMs": 400
+      }
+    },
+    {
+      "id": "transient-500-then-200",
+      "description": "Server returns HTTP 500 on first hit and HTTP 200 on retry",
+      "expected": "flaky",
+      "reason": "The server returns an intermittent HTTP 500 on the first request and serves the healthy screen on retry.",
+      "fixture": {
+        "sequence": {
+          "/flaky-500": [
+            { "status": 500, "html": "<h1>temporary server error</h1>" },
+            { "status": 200, "html": "<h1 id=\"title\">Orders</h1>" }
+          ]
+        }
+      },
+      "screen": {
+        "path": "/flaky-500",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "transient-console-error-then-clean",
+      "description": "Console error occurs on the first attempt and disappears on retry",
+      "expected": "flaky",
+      "reason": "A console error appears on the first attempt and disappears on the retry, signaling an intermittent issue.",
+      "fixture": {
+        "sequence": {
+          "/flaky-console": [
+            { "html": "<h1 id=\"title\">Feed</h1><script>console.error('temporary hydration race');</script>" },
+            { "html": "<h1 id=\"title\">Feed</h1>" }
+          ]
+        }
+      },
+      "screen": {
+        "path": "/flaky-console",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "http-500-server-error",
+      "description": "Screen consistently responds with HTTP 500",
+      "expected": "defect",
+      "reason": "The application returns HTTP 500 instead of serving the screen.",
+      "fixture": {
+        "routes": {
+          "/err-500": {
+            "status": 500,
+            "html": "<h1>Internal Server Error</h1>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/err-500",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "unaccepted-http-404",
+      "description": "Screen responds with HTTP 404 when 404 is not in acceptStatus",
+      "expected": "defect",
+      "reason": "The route returns an unexpected HTTP 404 that is not accepted by configuration.",
+      "fixture": {
+        "routes": {
+          "/missing-route": {
+            "status": 404,
+            "html": "<h1 id=\"title\">Not found</h1>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/missing-route",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "wrong-text-content",
+      "description": "Visible heading displays the wrong text",
+      "expected": "defect",
+      "reason": "The element renders on screen, but displays wrong content instead of the expected text.",
+      "fixture": {
+        "routes": {
+          "/wrong-text": {
+            "html": "<h1 id=\"title\">Price unavailable</h1>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/wrong-text",
+        "waitFor": "#title",
+        "elements": [{ "selector": "#title", "text": "$49.00" }]
+      }
+    },
+    {
+      "id": "text-contains-timeout-word",
+      "description": "Product error banner contains the literal word 'timeout'",
+      "expected": "defect",
+      "reason": "The application displays a gateway timeout message to the user instead of the expected order total.",
+      "fixture": {
+        "routes": {
+          "/text-timeout": {
+            "html": "<h1 id=\"title\">Checkout</h1><p id=\"status\">Gateway timeout while calculating total</p>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/text-timeout",
+        "waitFor": "#title",
+        "elements": [{ "selector": "#status", "text": "Total: $49.00" }]
+      }
+    },
+    {
+      "id": "duplicate-product-images",
+      "description": "Product cards repeat the same image URL",
+      "expected": "defect",
+      "reason": "Every product card renders the same image source, failing the uniqueAttribute check.",
+      "fixture": {
+        "routes": {
+          "/dup-img": {
+            "html": "<h1 id=\"title\">Products</h1><img src=\"/same.png\"><img src=\"/same.png\"><img src=\"/same.png\">"
+          }
+        }
+      },
+      "screen": {
+        "path": "/dup-img",
+        "waitFor": "#title",
+        "elements": [{ "selector": "img", "uniqueAttribute": "src" }]
+      }
+    },
+    {
+      "id": "wrong-element-count",
+      "description": "List renders fewer rows than expected",
+      "expected": "defect",
+      "reason": "The list loads visibly, but renders only 1 item instead of the 3 items required by the screen.",
+      "fixture": {
+        "routes": {
+          "/short-list": {
+            "html": "<h1 id=\"title\">Menu</h1><ul><li class=\"row\">Item 1</li></ul>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/short-list",
+        "waitFor": "#title",
+        "elements": [{ "selector": ".row", "count": 3 }]
+      }
+    },
+    {
+      "id": "console-error-on-page",
+      "description": "Page emits an unignored console error",
+      "expected": "defect",
+      "reason": "The application logs an unignored runtime error to the browser console during load.",
+      "fixture": {
+        "routes": {
+          "/console-err": {
+            "html": "<h1 id=\"title\">Profile</h1><script>console.error(\"Cannot read properties of undefined (reading 'name')\");</script>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/console-err",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "console-error-with-syntax-keyword",
+      "description": "Application console error mentions SyntaxError and Unexpected token",
+      "expected": "defect",
+      "reason": "The page logs a broken JSON parse error whose wording happens to include 'SyntaxError' and 'Unexpected token'.",
+      "fixture": {
+        "routes": {
+          "/console-syntax": {
+            "html": "<h1 id=\"title\">Billing</h1><script>console.error(\"SyntaxError: Unexpected token '<' in JSON response\");</script>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/console-syntax",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "failed-api-request",
+      "description": "Background API request returns HTTP 500",
+      "expected": "defect",
+      "reason": "An unignored API request triggered by the screen fails with HTTP 500.",
+      "fixture": {
+        "routes": {
+          "/broken-api": {
+            "html": "<h1 id=\"title\">Orders</h1><script>fetch('/api/orders');</script>"
+          },
+          "/api/orders": {
+            "status": 500,
+            "contentType": "application/json",
+            "body": "{\"error\":\"db down\"}"
+          }
+        }
+      },
+      "screen": {
+        "path": "/broken-api",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "wrong-redirect-url",
+      "description": "Submitting the form navigates to an error route instead of confirmation",
+      "expected": "defect",
+      "reason": "Clicking save redirects the user to an error page instead of matching the expected confirmation URL.",
+      "fixture": {
+        "routes": {
+          "/form": {
+            "html": "<h1 id=\"title\">Edit</h1><button id=\"save\" onclick=\"location='/error-page'\">Save</button>"
+          },
+          "/error-page": {
+            "html": "<h1 id=\"title\">Something went wrong</h1>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/form",
+        "waitFor": "#title",
+        "steps": [{ "action": "click", "selector": "#save" }],
+        "expectUrl": "/confirmation"
+      },
+      "settings": {
+        "timeoutMs": 400
+      }
+    },
+    {
+      "id": "button-removed-by-defect",
+      "description": "Product regression removed the submit button from a loaded page",
+      "expected": "defect",
+      "reason": "A product regression omitted the checkout submit button from an otherwise loaded page.",
+      "fixture": {
+        "routes": {
+          "/missing-btn": {
+            "html": "<h1 id=\"title\">Checkout</h1><p>Order summary ready.</p>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/missing-btn",
+        "waitFor": "#title",
+        "steps": [{ "action": "click", "selector": "#pay-now" }]
+      },
+      "settings": {
+        "timeoutMs": 400
+      }
+    },
+    {
+      "id": "accepted-404-broken-page",
+      "description": "Accepted HTTP 404 route fails to render the SPA loaded marker",
+      "expected": "defect",
+      "reason": "Even though HTTP 404 is allowed for SPA deep links, the application fails to render its loaded marker and leaves a broken page.",
+      "fixture": {
+        "routes": {
+          "/spa/broken": {
+            "status": 404,
+            "html": "<div id=\"fallback\">Page not found</div>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/spa/broken",
+        "waitFor": "#app-ready"
+      },
+      "settings": {
+        "timeoutMs": 400,
+        "acceptStatus": [404]
+      }
+    },
+    {
+      "id": "blank-screen-never-loads",
+      "description": "Server returns HTTP 200 with an empty root shell that never mounts",
+      "expected": "defect",
+      "reason": "The server returns HTTP 200 with an empty shell and the application never renders its main view.",
+      "fixture": {
+        "routes": {
+          "/blank": {
+            "html": "<div id=\"root\"></div>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/blank",
+        "waitFor": "#title"
+      },
+      "settings": {
+        "timeoutMs": 400
+      }
+    },
+    {
+      "id": "disconnected-browser",
+      "description": "Playwright browser is already closed before the run starts",
+      "expected": "robot-error",
+      "reason": "The browser process was closed before the robot could open a context for the screen.",
+      "fixture": {
+        "routes": {
+          "/ok": { "html": "<h1 id=\"title\">Home</h1>" }
+        },
+        "browserFault": "disconnected"
+      },
+      "screen": {
+        "path": "/ok",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "closed-page-during-run",
+      "description": "Browser page closes immediately before navigation",
+      "expected": "robot-error",
+      "reason": "The automation's own page tab closed before navigation could run.",
+      "fixture": {
+        "routes": {
+          "/ok": { "html": "<h1 id=\"title\">Home</h1>" }
+        },
+        "browserFault": "closed-page"
+      },
+      "screen": {
+        "path": "/ok",
+        "waitFor": "#title"
+      }
+    },
+    {
+      "id": "crashed-page-tab",
+      "description": "Browser tab crashes mid-run via CDP Page.crash",
+      "expected": "robot-error",
+      "reason": "The Chromium tab crashed while running the screen, which is a browser runtime failure rather than a verified defect.",
+      "fixture": {
+        "routes": {
+          "/ok": { "html": "<h1 id=\"title\">Home</h1>" }
+        },
+        "browserFault": "crashed-page"
+      },
+      "screen": {
+        "path": "/ok",
+        "waitFor": "#never-appears"
+      },
+      "settings": {
+        "timeoutMs": 1200
+      }
+    },
+    {
+      "id": "invalid-selector-syntax",
+      "description": "Catalog contains a malformed CSS selector",
+      "expected": "robot-error",
+      "reason": "The catalog defines a syntactically invalid selector that cannot be parsed.",
+      "fixture": {
+        "routes": {
+          "/ok": { "html": "<h1 id=\"title\">Home</h1>" }
+        }
+      },
+      "screen": {
+        "path": "/ok",
+        "waitFor": "css=[data-id="
+      }
+    },
+    {
+      "id": "invalid-step-configuration",
+      "description": "Catalog step specifies an unsupported action name",
+      "expected": "robot-error",
+      "reason": "The step configuration uses an unsupported action name that the runner rejects before testing the page.",
+      "fixture": {
+        "routes": {
+          "/ok": { "html": "<h1 id=\"title\">Home</h1><button id=\"go\">Go</button>" }
+        }
+      },
+      "screen": {
+        "path": "/ok",
+        "waitFor": "#title",
+        "rawInvalidSteps": [{ "action": "teleport", "selector": "#go" }]
+      }
+    },
+    {
+      "id": "stale-selector-after-redesign",
+      "description": "Working page renamed its button ID while the catalog keeps the old selector",
+      "expected": "robot-error",
+      "reason": "The page works normally with a renamed button, so the failure comes from an outdated selector in the robot catalog.",
+      "fixture": {
+        "routes": {
+          "/redesigned": {
+            "html": "<h1 id=\"title\">Store</h1><button id=\"buy-now\">Buy now</button>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/redesigned",
+        "waitFor": "#title",
+        "elements": [{ "selector": "#legacy-buy-btn", "description": "Old buy button selector" }]
+      },
+      "settings": {
+        "timeoutMs": 400
+      }
+    },
+    {
+      "id": "slow-page-exceeds-timeout",
+      "description": "Healthy page responds slower than the configured timeout",
+      "expected": "needs-review",
+      "reason": "The page eventually works, but exceeds the configured timeout, so a human must decide if the app is too slow or the timeout is too tight.",
+      "fixture": {
+        "routes": {
+          "/too-slow": {
+            "delayMs": 900,
+            "html": "<h1 id=\"title\">Heavy Report</h1>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/too-slow",
+        "waitFor": "#title"
+      },
+      "settings": {
+        "timeoutMs": 250
+      }
+    },
+    {
+      "id": "connection-refused-unreachable-host",
+      "description": "Target host refuses connections on an unused local port",
+      "expected": "needs-review",
+      "reason": "The target host refuses connections, which could mean either the system is down or the test environment URL is misconfigured.",
+      "fixture": {
+        "unreachableHost": true
+      },
+      "screen": {
+        "path": "/dashboard",
+        "waitFor": "#title"
+      },
+      "settings": {
+        "timeoutMs": 1000
+      }
+    },
+    {
+      "id": "overlay-blocks-click",
+      "description": "Full-screen overlay intercepts pointer events on a visible button",
+      "expected": "needs-review",
+      "reason": "An overlay intercepts the click; a human must check whether an unexpected modal broke the page or the catalog needs a step to dismiss a banner.",
+      "fixture": {
+        "routes": {
+          "/overlay": {
+            "html": "<h1 id=\"title\">Store</h1><button id=\"go\">Continue</button><div id=\"banner\" style=\"position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:10\">Cookie notice</div>"
+          }
+        }
+      },
+      "screen": {
+        "path": "/overlay",
+        "waitFor": "#title",
+        "steps": [{ "action": "click", "selector": "#go" }]
+      },
+      "settings": {
+        "timeoutMs": 400
+      }
+    }
+  ]
+}

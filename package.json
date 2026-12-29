@@ -14,6 +14,7 @@
     "report:pdf": "tsx scripts/report-pdf.ts",
     "demo": "tsx src/run.ts --exit-zero && tsx src/dashboard/build.ts",
     "triage": "tsx scripts/triage.ts",
+    "eval": "tsx scripts/eval.ts",
     "roi": "tsx scripts/roi.ts",
     "screenshots": "tsx scripts/screenshot-dashboard.ts",
     "typecheck": "tsc --noEmit",

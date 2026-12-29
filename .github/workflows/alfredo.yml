@@ -30,6 +30,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm test
+      - run: npm run eval
 
   # The robot itself: scheduled runs, manual runs and pushes to main (not pull requests).
   robot:
