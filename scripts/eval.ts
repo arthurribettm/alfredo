@@ -251,11 +251,12 @@ function wrapBrowserForFault(browser: Browser, fault: "closed-page" | "crashed-p
             }
             const origGoto = page.goto.bind(page);
             page.goto = async (...gotoArgs) => {
-              const cdp = await context.newCDPSession(page);
               const response = await origGoto(...gotoArgs);
-              setTimeout(() => {
-                void cdp.send("Page.crash").catch(() => {});
-              }, 80);
+              // chrome://kill ends the renderer. CDP Page.crash and chrome://crash sometimes
+              // left a dead tab without Playwright ever emitting "crash".
+              const crashed = page.waitForEvent("crash", { timeout: 10_000 });
+              void origGoto("chrome://kill").catch(() => {});
+              await crashed;
               return response;
             };
             return page;

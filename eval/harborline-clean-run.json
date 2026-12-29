@@ -1,0 +1,77 @@
+{
+ "note": "The unchanged robot against the build with no planted defects (npm run harborline -- --clean). Not part of the blind run.",
+ "runId": "2026-12-29T18-24-05-839Z",
+ "environments": [
+  "production",
+  "staging",
+  "development"
+ ],
+ "findings": [
+  {
+   "id": "F-49611590",
+   "check": "calc.invoice.overpaid",
+   "classification": "defect",
+   "environments": [
+    "production",
+    "staging",
+    "development"
+   ],
+   "observed": "8000.14"
+  },
+  {
+   "id": "F-6ad43613",
+   "check": "calc.order.line-total",
+   "classification": "defect",
+   "environments": [
+    "production",
+    "staging",
+    "development"
+   ],
+   "observed": "line total = 63.36"
+  },
+  {
+   "id": "F-97cc10fe",
+   "check": "calc.order.total",
+   "classification": "defect",
+   "environments": [
+    "production",
+    "staging",
+    "development"
+   ],
+   "observed": "order total = 3640.58"
+  },
+  {
+   "id": "F-ae401d26",
+   "check": "flow.cycle-count",
+   "classification": "defect",
+   "environments": [
+    "production",
+    "staging",
+    "development"
+   ],
+   "observed": "no new audit entry"
+  },
+  {
+   "id": "F-4c197b01",
+   "check": "validation.order.requested-date",
+   "classification": "defect",
+   "environments": [
+    "production",
+    "staging",
+    "development"
+   ],
+   "observed": "accepted"
+  },
+  {
+   "id": "F-acfe1c6c",
+   "check": "calc.invoice.status-credit-only",
+   "classification": "needs-review",
+   "environments": [
+    "production",
+    "staging",
+    "development"
+   ],
+   "observed": "5 invoice(s) with a credit note and no payment show \"Partially paid\" (e.g. INV-00352); the specification does not say whether a credit counts as paid"
+  }
+ ]
+}

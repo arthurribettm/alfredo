@@ -1,0 +1,341 @@
+{
+  "businessDate": "2026-03-02",
+  "note": "Records refer to freshly reset data.",
+  "defects": [
+    {
+      "id": "R01",
+      "environments": [
+        "production",
+        "staging",
+        "development"
+      ],
+      "screen": "/orders/:id (Lines tab), order totals, invoices",
+      "role": "sales",
+      "description": "Line total is truncated to the cent instead of rounded.",
+      "expected": "round half up to 2 decimals of qty*price*(1-discount%)",
+      "observed": "some lines are 0.01 lower",
+      "reproduce": "open /orders/SO-00002 and recompute each line"
+    },
+    {
+      "id": "R02",
+      "environments": [
+        "staging",
+        "development"
+      ],
+      "screen": "/orders",
+      "role": "sales",
+      "description": "Page count rounds down, so the last partial page is unreachable.",
+      "expected": "pages = ceil(total/20)",
+      "observed": "pages = floor(total/20)",
+      "reproduce": "admin: /orders?status=Delivered, compare total with the page count"
+    },
+    {
+      "id": "R03",
+      "environments": [
+        "production",
+        "staging",
+        "development"
+      ],
+      "screen": "/products",
+      "role": "any with products.view",
+      "description": "List price is sorted as text.",
+      "expected": "numeric order",
+      "observed": "lexicographic order",
+      "reproduce": "/products?sort=price"
+    },
+    {
+      "id": "R04",
+      "environments": [
+        "staging",
+        "development"
+      ],
+      "screen": "/orders/:id/ship",
+      "role": "warehouse/admin",
+      "description": "Shipping an order with 3+ lines does not take the last line out of stock.",
+      "expected": "one Shipment movement per line (or per picked location), on hand drops for all lines",
+      "observed": "last line has no movement and its balance stays",
+      "reproduce": "ship SO-00038, then /movements?q=SO-00038"
+    },
+    {
+      "id": "R05",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "POST /api/customers/:id/credit",
+      "role": "sales",
+      "description": "API lets sales change the credit limit; the screen refuses.",
+      "expected": "403",
+      "observed": "200 and the limit changes",
+      "reproduce": "sign in as sales of the customer's branch, POST /api/customers/C-0001/credit {creditLimit, onHold:false}"
+    },
+    {
+      "id": "R06",
+      "environments": [
+        "staging",
+        "development"
+      ],
+      "screen": "invoice due date",
+      "role": "warehouse/admin",
+      "description": "Due date is one day early when it falls in a month other than the invoice month.",
+      "expected": "ship date + terms days",
+      "observed": "one day less",
+      "reproduce": "ship SO-00028, then /invoices?sort=-id"
+    },
+    {
+      "id": "R07",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "/reports/aging",
+      "role": "finance",
+      "description": "Ageing report includes other branches for non-admins.",
+      "expected": "only the user branch",
+      "observed": "all branches",
+      "reproduce": "finance.east: /reports/aging"
+    },
+    {
+      "id": "R08",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/customers/:id/statement",
+      "role": "finance/admin",
+      "description": "Statement fails for a customer that has a credit note.",
+      "expected": "200 with the statement",
+      "observed": "500",
+      "reproduce": "/customers/C-0068/statement"
+    },
+    {
+      "id": "R09",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/movements",
+      "role": "warehouse/admin",
+      "description": "Filtering by movement type is very slow.",
+      "expected": "answers as fast as the unfiltered list",
+      "observed": "about 3.5 s",
+      "reproduce": "/movements?type=Shipment"
+    },
+    {
+      "id": "R10",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "/route-board",
+      "role": "warehouse/admin",
+      "description": "Intermittent failure on every 4th visit of a session.",
+      "expected": "200 every time",
+      "observed": "503 on the 4th, 8th...",
+      "reproduce": "open /route-board four times in one session"
+    },
+    {
+      "id": "R11",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/suppliers/:id",
+      "role": "purchasing/admin",
+      "description": "Page summary JSON is truncated for a supplier with empty notes, causing a console error.",
+      "expected": "no console error, Copy summary works",
+      "observed": "JSON.parse error in the console",
+      "reproduce": "open /suppliers/S-001 with the console open"
+    },
+    {
+      "id": "R12",
+      "environments": [
+        "production",
+        "staging",
+        "development"
+      ],
+      "screen": "/orders/:id/edit",
+      "role": "sales",
+      "description": "Discount validation accepts half a point above the limit.",
+      "expected": "rejected above 10%",
+      "observed": "10.5% accepted",
+      "reproduce": "sales of the branch: edit SO-00447, discount 10.5"
+    },
+    {
+      "id": "R13",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/customers/:id/statement, credit check, /reports/credit-exposure",
+      "role": "finance/admin",
+      "description": "Credit exposure ignores confirmed orders not yet invoiced.",
+      "expected": "exposure = receivables + confirmed orders",
+      "observed": "Open orders is 0",
+      "reproduce": "/customers/C-0068/statement"
+    },
+    {
+      "id": "R14",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "/reports/aging",
+      "role": "finance/admin",
+      "description": "An invoice exactly 30 days overdue is put in 31-60.",
+      "expected": "1-30 column",
+      "observed": "31-60 column",
+      "reproduce": "/reports/aging?q=Orchard%20Trading (invoice INV-00245, due 2026-01-31)"
+    },
+    {
+      "id": "R15",
+      "environments": [
+        "production"
+      ],
+      "screen": "/invoices",
+      "role": "finance/admin",
+      "description": "The \"to\" date of the invoice filter is excluded.",
+      "expected": "range includes both ends",
+      "observed": "invoices dated on the \"to\" date are missing",
+      "reproduce": "/invoices?from=2025-09-16&to=2025-09-16"
+    },
+    {
+      "id": "R16",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "/invoices and /invoices/:id",
+      "role": "finance/admin",
+      "description": "Some fully paid invoices are not shown as Paid (floating point).",
+      "expected": "status Paid when balance is 0",
+      "observed": "Overdue / Partially paid with balance 0.00",
+      "reproduce": "/invoices/INV-00006"
+    },
+    {
+      "id": "R17",
+      "environments": [
+        "staging",
+        "development"
+      ],
+      "screen": "/transfers/:id/receive",
+      "role": "warehouse/admin",
+      "description": "Destination stock receives the sent quantity, not the counted one.",
+      "expected": "Transfer in = quantity received",
+      "observed": "Transfer in = quantity sent",
+      "reproduce": "receive TR-0006 with one unit less, then /movements?q=TR-0006"
+    },
+    {
+      "id": "R18",
+      "environments": [
+        "production",
+        "staging",
+        "development"
+      ],
+      "screen": "/orders/:id/return",
+      "role": "sales",
+      "description": "A return is accepted one day after the window closed.",
+      "expected": "rejected after 30 days",
+      "observed": "accepted on day 31",
+      "reproduce": "request a return on SO-00350 (shipped 2026-01-30)"
+    },
+    {
+      "id": "R19",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/suppliers",
+      "role": "purchasing/admin",
+      "description": "Supplier search is case-sensitive.",
+      "expected": "case-insensitive",
+      "observed": "lowercase search finds nothing",
+      "reproduce": "/suppliers?q=alder%20works"
+    },
+    {
+      "id": "R20",
+      "environments": [
+        "staging",
+        "development"
+      ],
+      "screen": "/deliveries/:id/schedule",
+      "role": "warehouse/admin",
+      "description": "Capacity check ignores load already assigned to the vehicle that day.",
+      "expected": "refused when the sum exceeds capacity",
+      "observed": "accepted",
+      "reproduce": "schedule D-00392 then D-00395 on V-001 (HL40-888) on 2026-03-20"
+    },
+    {
+      "id": "R21",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "POST /api/purchase-orders/:id/receive",
+      "role": "warehouse/admin",
+      "description": "API accepts receiving more than the outstanding quantity.",
+      "expected": "422",
+      "observed": "200 and stock goes up",
+      "reproduce": "POST /api/purchase-orders/PO-00013/receive with qty0 = outstanding + 1, other qtyN = 0"
+    },
+    {
+      "id": "R22",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/invoices",
+      "role": "finance/admin",
+      "description": "Footer totals add only the current page.",
+      "expected": "totals of every filtered invoice",
+      "observed": "totals of the 20 rows shown",
+      "reproduce": "/invoices, compare the footer across pages"
+    },
+    {
+      "id": "R23",
+      "environments": [
+        "staging",
+        "development"
+      ],
+      "screen": "/products/:id (Stock by warehouse), /reorder",
+      "role": "purchasing/admin",
+      "description": "\"On order\" is always zero.",
+      "expected": "outstanding quantity of Sent and Partially received purchase orders",
+      "observed": "0",
+      "reproduce": "/products/P-0020, warehouse WH-3"
+    },
+    {
+      "id": "R24",
+      "environments": [
+        "production",
+        "staging"
+      ],
+      "screen": "/orders/:id/cancel",
+      "role": "sales",
+      "description": "Cancelling a confirmed order keeps its stock reserved.",
+      "expected": "reservation released",
+      "observed": "reserved quantity unchanged",
+      "reproduce": "note the Availability tab of SO-00038, cancel it, look again"
+    },
+    {
+      "id": "R25",
+      "environments": [
+        "production",
+        "staging",
+        "development"
+      ],
+      "screen": "/products/:id/price, /audit",
+      "role": "admin",
+      "description": "A price change is not written to the audit log.",
+      "expected": "a \"Price changed\" entry",
+      "observed": "no entry",
+      "reproduce": "change the price of P-0001, then /audit?q=P-0001"
+    },
+    {
+      "id": "R26",
+      "environments": [
+        "staging"
+      ],
+      "screen": "/reports/sales-by-month",
+      "role": "sales/finance/admin",
+      "description": "Orders shipped on the last day of a month are counted in the next month.",
+      "expected": "month of the ship date",
+      "observed": "month-end orders move forward",
+      "reproduce": "compare /reports/sales-by-month with shipped dates on /orders"
+    }
+  ]
+}

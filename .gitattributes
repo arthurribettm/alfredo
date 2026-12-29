@@ -1,0 +1,2 @@
+# The frozen blind run is checked byte for byte.
+results-blind/** -text

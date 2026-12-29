@@ -13,6 +13,8 @@
     "dashboard": "tsx src/dashboard/build.ts",
     "report:pdf": "tsx scripts/report-pdf.ts",
     "demo": "tsx src/run.ts --exit-zero && tsx src/dashboard/build.ts",
+    "harborline": "tsx scripts/harborline.ts",
+    "score": "tsx scripts/score.ts",
     "triage": "tsx scripts/triage.ts",
     "eval": "tsx scripts/eval.ts",
     "roi": "tsx scripts/roi.ts",

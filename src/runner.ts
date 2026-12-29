@@ -20,6 +20,8 @@ export interface RunContext {
   /** Directory where screenshots are written. */
   resultsDir: string;
   runId: string;
+  /** Extra checks on the loaded page, for rules a catalog file cannot express. */
+  inspect?: (page: Page, env: Environment, screen: Screen) => Promise<CheckResult[]>;
 }
 
 export function classifyFailure(checks: CheckResult[]): "defect" | "robot-error" | "needs-review" {
@@ -273,6 +275,7 @@ async function attemptScreen(
 
     // 4. Key elements.
     for (const el of screen.elements) checks.push(await checkElement(page, el, timeout, executionFailure));
+    if (ctx.inspect) checks.push(...(await ctx.inspect(page, env, screen)));
   } catch (err) {
     if (!(err instanceof StopScreen)) checks.push({ name: "robot", status: "fail", message: msg(err), failureKind: executionFailure() });
   }
