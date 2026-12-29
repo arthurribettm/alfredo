@@ -10,7 +10,8 @@
   },
   "scripts": {
     "robot": "tsx src/run.ts",
-    "dashboard": "tsx src/dashboard/build.ts",
+    "dashboard": "tsx scripts/panel/build.ts",
+    "dashboard:shop": "tsx src/dashboard/build.ts",
     "report:pdf": "tsx scripts/report-pdf.ts",
     "demo": "tsx src/run.ts --exit-zero && tsx src/dashboard/build.ts",
     "harborline": "tsx scripts/harborline.ts",
@@ -23,7 +24,8 @@
     "test": "tsx --test tests/*.test.ts demo-app/tests/*.test.ts demo-app/src/releases/*.test.ts",
     "check": "npm run typecheck && npm run test",
     "install:browsers": "playwright install --with-deps chromium",
-    "erp": "tsx demo-app/src/main.ts"
+    "erp": "tsx demo-app/src/main.ts",
+    "screenshots:panel": "tsx scripts/screenshot-panel.ts"
   },
   "dependencies": {
     "playwright": "^1.49.0",

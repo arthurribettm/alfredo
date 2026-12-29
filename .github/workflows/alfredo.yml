@@ -54,32 +54,20 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
 
-      # Pages replaces the whole site on every deploy, so the history of previous runs is
-      # downloaded from the live dashboard, then written back by the next build.
-      - name: Restore history from the live dashboard
-        run: npx tsx scripts/restore-history.ts "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
-
-      # The demo target (saucedemo with problem_user) is broken on purpose, so failures are expected.
-      # For a real system, drop --exit-zero and let a failing robot fail the job (and notify your team).
+      # Starts the fictional Harborline in its three environments, runs the robot and shuts them down.
+      # A "no-go" is a result, not a failed job; the job fails only if the robot could not run.
       - name: Run the robot
-        run: npm run robot -- --exit-zero
-
-      - name: Draft bug reports (AI if ANTHROPIC_API_KEY is set, template otherwise)
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: npm run triage
+        run: npm run harborline
 
       - name: Build the dashboard
         run: npm run dashboard
 
-      - name: Upload run artifacts (JSON, screenshots, bug report drafts)
+      - name: Upload run artifacts (JSON and screenshots)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: alfredo-results-${{ github.run_id }}
-          path: |
-            results/
-            reports/
+          path: results/
           retention-days: 30
           if-no-files-found: ignore
 

@@ -25,7 +25,7 @@ On a fresh Linux machine or CI runner, add the system libraries too: `npx playwr
 
 ```bash
 npm run robot          # runs every screen in every environment
-npm run dashboard      # builds site/index.html from results/
+npm run dashboard:shop # builds site/index.html from results/
 ```
 
 Open `site/index.html`. Or do both with `npm run demo` (it also keeps the exit code at 0, because the demo target has failures on purpose).

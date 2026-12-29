@@ -18,7 +18,7 @@ The screenshot is the most valuable part. A developer can see the broken page in
 
 ## How it is built
 
-`npm run dashboard` runs [`src/dashboard/build.ts`](../src/dashboard/build.ts):
+`npm run dashboard:shop` runs [`src/dashboard/build.ts`](../src/dashboard/build.ts):
 
 ```text
 results/run-*.json  ─┐

@@ -4,15 +4,27 @@
 
 ![CI](https://github.com/arthurribettm/alfredo/actions/workflows/alfredo.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-A Playwright and TypeScript test robot that tells a product defect apart from its own failure.
+A Playwright and TypeScript test robot that answers one question before a release: can it ship? I wrote this public version from scratch to show the ideas behind the robot I built and run at work.
 
-It opens each screen, repeats the ones that fail, saves a screenshot as evidence, and publishes a dashboard. I wrote this public version from scratch, against practice sites, to show the ideas behind the robot I built and run at work.
+![The release panel: Can 4.3 ship? No.](docs/assets/dashboard-v2/first-fold-desktop.png)
 
-![Dashboard](docs/assets/dashboard.png)
+It runs against Harborline, a wholesale system with 108 screens in three environments, then publishes a panel with what broke, what was expected, what it got and a screenshot.
 
-**[Open the live dashboard](https://arthurribettm.github.io/alfredo/)**, rebuilt by GitHub Actions on every run.
+**In a blind run it found 20 of 26 planted defects.** It also found 4 real problems nobody planted, and raised no false alarm on a build without the planted ones. It missed 6, and the panel says why.
 
-**The red results are deliberate:** SauceDemo plants defects in its `problem_user` account, and the robot is there to find them.
+Read that with care: Harborline is fictional and made with AI. One session built it and hid the defects, another session of the same model wrote the robot from the [specification](docs/harborline-spec.md) alone. Planted defects do not show how it would do on a real system.
+
+```bash
+npm ci
+npx playwright install chromium
+npm run harborline   # starts the three environments, runs the robot, shuts them down
+npm run dashboard    # builds site/index.html
+npm run score        # scores the frozen blind run against the answer key
+```
+
+The blind run is kept unchanged in [`results-blind/`](results-blind/README.md). To score a new one: `npm run score -- --run results/harborline/run.json`. Details: [robot report](docs/part1b-report.md), [panel report](docs/part2-report.md), [run format](docs/run-format.md).
+
+**[Open the live dashboard](https://arthurribettm.github.io/alfredo/)**, rebuilt by GitHub Actions.
 
 ## How it reads a failure
 
@@ -47,18 +59,16 @@ Each defect opens to the failed check beside its screenshot:
 
 ![Detail of a failed product list: every product shows the same photo](docs/assets/failure-detail.png)
 
-## Run it
+## The smaller robot, for public sites
+
+The first version of the robot checks a catalog of screens on SauceDemo and the-internet.herokuapp.com. **The red results are deliberate:** SauceDemo plants defects in its `problem_user` account.
 
 ```bash
-npm ci
-npx playwright install chromium
 npm run robot
-npm run dashboard
+npm run dashboard:shop
 ```
 
-Open `site/index.html`. The sample catalog uses SauceDemo and the-internet.herokuapp.com.
-
-Run a module, several modules, or selected screens:
+Open `site/index.html`. Run a module, several modules, or selected screens:
 
 ```bash
 npm run robot -- --module shopping
@@ -70,7 +80,7 @@ Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full
 
 ## Harborline, the test target
 
-A fictional wholesale ERP to run the robot against: `npm run erp`. See the [specification](docs/harborline-spec.md) and the [report](docs/part1a-report.md). The robot does not test it yet.
+A fictional wholesale ERP, made to be tested: `npm run erp` opens it on its own. See the [specification](docs/harborline-spec.md) and the [report](docs/part1a-report.md).
 
 ![Harborline dashboard](docs/assets/harborline/dashboard.png)
 

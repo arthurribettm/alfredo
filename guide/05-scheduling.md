@@ -31,6 +31,8 @@ Key details:
 
 - **Cron** is `0 9 * * *`, in UTC. Convert to your timezone and choose a time before your team starts work, so the result is waiting for them.
 - **Manual trigger** (`workflow_dispatch`): the "Run workflow" button in the Actions tab. Use it after a deploy.
+This chapter describes the workflow of the smaller robot. The workflow in this repository now runs Harborline and publishes its panel, without run history.
+
 - **History survives deploys.** GitHub Pages replaces the whole site on every deploy, so the workflow first downloads `history/` from the live dashboard (`scripts/restore-history.ts`), the build adds the new run and trims to `historyLimit`, and the deploy publishes it all again. The first run simply starts with empty history.
 - **Artifacts**: `results/` (JSON and screenshots) and `reports/` (bug report drafts) are uploaded for 30 days for debugging.
 - **Step summary**: the robot writes a short table of failures to the job's summary page.
