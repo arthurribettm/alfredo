@@ -59,7 +59,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
 function statusPill(r: ScreenResult | undefined): string {
   if (!r) return `<span class="pill none">n/a</span>`;
   if (r.status === "not-run") return `<span class="pill none">NOT RUN</span>`;
-  if (r.status === "defect" || r.status === "robot-error" || r.status === "fail") return `<span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : "DEFECT"}</span>`;
+  if (r.status === "defect" || r.status === "robot-error" || r.status === "needs-review" || r.status === "fail") return `<span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : r.status === "needs-review" ? "NEEDS REVIEW" : "DEFECT"}</span>`;
   if (r.flaky) return `<span class="pill flaky" title="Failed first, passed on retry">PASS · flaky</span>`;
   return `<span class="pill pass">PASSED</span>`;
 }
@@ -79,7 +79,7 @@ function failureCard(r: ScreenResult, run: RunResult, assetBase: string): string
   const env = run.environments.find((e) => e.name === r.environment);
   const failed = r.checks.filter((c) => c.status === "fail");
   return `<details class="fail" id="${esc(r.environment)}--${esc(r.screen)}"${failed.length ? "" : ""}>
-  <summary><span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : "DEFECT"}</span><span class="screen-title">${esc(r.title)}</span><span class="muted">on ${esc(env?.label ?? r.environment)}</span><span class="mono">${failed.length} failed check(s)</span></summary>
+  <summary><span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : r.status === "needs-review" ? "NEEDS REVIEW" : "DEFECT"}</span><span class="screen-title">${esc(r.title)}</span><span class="muted">on ${esc(env?.label ?? r.environment)}</span><span class="mono">${failed.length} failed check(s)</span></summary>
   <div class="body">
     <div>
       <div class="mono" style="margin-bottom:8px"><a href="${esc(r.url)}">${esc(r.url)}</a></div>
@@ -123,7 +123,7 @@ export interface RenderOptions {
 export function renderRunPage(o: RenderOptions): string {
   const { run, history } = o;
   const s = run.summary;
-  const failures = run.results.filter((r) => r.status === "defect" || r.status === "robot-error" || r.status === "fail");
+  const failures = run.results.filter((r) => r.status === "defect" || r.status === "robot-error" || r.status === "needs-review" || r.status === "fail");
   const flaky = run.results.filter((r) => r.flaky);
 
   // Matrix: one row per screen, one column per environment.
@@ -137,7 +137,7 @@ export function renderRunPage(o: RenderOptions): string {
           .map((e) => {
             const r = lookup.get(`${e.name}|${name}`);
             const cell = statusPill(r);
-            const link = r?.status === "fail" ? `<a href="#${esc(e.name)}--${esc(name)}" onclick="document.getElementById('${esc(e.name)}--${esc(name)}').open=true">${cell}</a>` : cell;
+            const link = (r && ["fail", "defect", "robot-error", "needs-review"].includes(r.status)) ? `<a href="#${esc(e.name)}--${esc(name)}" onclick="document.getElementById('${esc(e.name)}--${esc(name)}').open=true">${cell}</a>` : cell;
             return `<td>${link}${r ? ` <span class="mono">${r.durationMs} ms</span>` : ""}</td>`;
           })
           .join("")}</tr>`;

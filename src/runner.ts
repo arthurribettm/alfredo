@@ -21,11 +21,12 @@ export interface RunContext {
   runId: string;
 }
 
-export function classifyFailure(checks: CheckResult[]): "defect" | "robot-error" {
+export function classifyFailure(checks: CheckResult[]): "defect" | "robot-error" | "needs-review" {
   const failed = checks.filter((c) => c.status === "fail");
-  return failed.some((c) => c.name === "robot" || /timeout|selector|strict mode|invalid selector|syntax|unexpected token|failed to parse|target closed|browser has been closed|not attached/i.test(c.message ?? ""))
-    ? "robot-error"
-    : "defect";
+  // Explicit evidence wins over incidental words in messages. Unknown exceptions need review.
+  if (failed.some((c) => c.failureKind === "defect" || (!c.failureKind && (c.name.startsWith("element:") || c.name === "no console errors" || c.name === "no failed requests" || c.name.startsWith("url matches"))))) return "defect";
+  if (failed.some((c) => c.failureKind !== "robot-error")) return "needs-review";
+  return "robot-error";
 }
 
 /** Thrown to stop a screen early: later checks depend on the page having loaded. */
@@ -130,7 +131,7 @@ async function checkElement(page: Page, check: ElementCheck, timeout: number): P
     }
     return { name, status: "pass" };
   } catch (err) {
-    return { name, status: "fail", message: msg(err) };
+    return { name, status: "fail", message: msg(err), failureKind: "needs-review" };
   }
 }
 
@@ -182,22 +183,24 @@ async function attemptScreen(
   try {
     // 1. The page opens and answers with a non-error status.
     const response = await page.goto(url, { timeout, waitUntil: "domcontentloaded" }).catch((err: unknown) => {
-      checks.push({ name: "page opens", status: "fail", message: msg(err) });
+      checks.push({ name: "page opens", status: "fail", message: msg(err), failureKind: "needs-review" });
       throw new StopScreen();
     });
     const status = response?.status() ?? 0;
     if ((status >= 400 && !settings.acceptStatus.includes(status)) || status === 0) {
-      checks.push({ name: "page opens", status: "fail", message: `HTTP ${status}` });
+      checks.push({ name: "page opens", status: "fail", message: `HTTP ${status}`, failureKind: status === 0 ? "needs-review" : "defect" });
       throw new StopScreen();
     }
-    checks.push({ name: "page opens", status: "pass", message: `HTTP ${status}` });
+    checks.push(status >= 400
+      ? { name: "page opens", status: "fail", message: `HTTP ${status} (accepted by configuration; review required)`, failureKind: "needs-review" }
+      : { name: "page opens", status: "pass", message: `HTTP ${status}` });
 
     // 2. The "loaded" marker is visible.
     try {
       await page.locator(screen.waitFor).first().waitFor({ state: "visible", timeout });
       checks.push({ name: `loaded: ${screen.waitFor}`, status: "pass" });
     } catch (err) {
-      checks.push({ name: `loaded: ${screen.waitFor}`, status: "fail", message: msg(err) });
+      checks.push({ name: `loaded: ${screen.waitFor}`, status: "fail", message: msg(err), failureKind: "needs-review" });
       throw new StopScreen();
     }
 
@@ -208,7 +211,7 @@ async function attemptScreen(
         await runStep(page, step, env, timeout);
         checks.push({ name: label, status: "pass" });
       } catch (err) {
-        checks.push({ name: label, status: "fail", message: msg(err) });
+        checks.push({ name: label, status: "fail", message: msg(err), failureKind: "needs-review" });
         throw new StopScreen();
       }
     }
@@ -225,7 +228,7 @@ async function attemptScreen(
     // 4. Key elements.
     for (const el of screen.elements) checks.push(await checkElement(page, el, timeout));
   } catch (err) {
-    if (!(err instanceof StopScreen)) checks.push({ name: "robot", status: "fail", message: msg(err) });
+    if (!(err instanceof StopScreen)) checks.push({ name: "robot", status: "fail", message: msg(err), failureKind: "needs-review" });
   }
 
   // 5. Console and network hygiene, evaluated after everything else had time to happen.

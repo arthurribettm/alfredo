@@ -130,7 +130,7 @@ async function main(): Promise<number> {
     await sendSummary(run);
     if (process.env.GITHUB_STEP_SUMMARY) {
       const rows = results
-        .filter((r) => r.status === "defect" || r.status === "robot-error")
+        .filter((r) => r.status === "defect" || r.status === "robot-error" || r.status === "needs-review")
         .map((r) => `| ${r.environment} | ${r.screen} | ${r.checks.find((c) => c.status === "fail")?.message?.replace(/\|/g, "\\|") ?? ""} |`);
       const md = [
         `## ${catalog.project}: ${s.passed}/${s.total} screens passed (${s.passRate}%)`,
@@ -141,7 +141,7 @@ async function main(): Promise<number> {
       await appendFile(process.env.GITHUB_STEP_SUMMARY, md);
     }
     if (values["exit-zero"]) return 0;
-    if (s.defect > 0) return 1;
+    if (s.defect > 0 || (s.needsReview ?? 0) > 0) return 1;
     if (s.robotError > 0) return 2;
     return 0;
   } finally {

@@ -88,7 +88,7 @@ export const SettingsSchema = z
     ignoreRequests: z.array(z.string()).default([]),
     /**
      * Extra HTTP statuses accepted for page navigations. Single-page apps on static hosting often answer 404 for
-     * deep links while still rendering the page; the "loaded" selector is what proves the page works.
+     * deep links while still rendering the page; accepted errors remain visible for review.
      */
     acceptStatus: z.array(z.number().int()).default([]),
   })
@@ -115,12 +115,13 @@ export type Catalog = z.infer<typeof CatalogSchema>;
 /* ------------------------------------------------------------------ */
 
 export type CheckStatus = "pass" | "fail" | "skipped";
-export type ScreenStatus = "passed" | "flaky" | "defect" | "robot-error" | "not-run";
+export type ScreenStatus = "passed" | "flaky" | "defect" | "robot-error" | "needs-review" | "not-run";
 
 export interface CheckResult {
   name: string;
   status: CheckStatus;
   message?: string;
+  failureKind?: "defect" | "robot-error" | "needs-review";
 }
 
 export interface ScreenResult {
@@ -148,6 +149,7 @@ export interface RunSummary {
   flaky: number;
   defect: number;
   robotError: number;
+  needsReview?: number;
   notRun: number;
   checks: number;
   checksPassed: number;
