@@ -6,7 +6,7 @@
 
 ![CI](https://github.com/arthurribettm/alfredo/actions/workflows/alfredo.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-A Playwright and TypeScript test robot that answers one question before a release: can it ship? I wrote this public version from scratch to show the ideas behind the robot I built and run at work.
+A Playwright and TypeScript test robot that answers one question before a release: can it ship? This public version was made from scratch, with AI writing much of the code, to show the ideas behind the robot I built and run at work.
 
 ![The dashboard entrance: Alfredo says version 4.3 cannot ship and offers three choices](docs/assets/dashboard-v3/entry-en-desktop.png)
 

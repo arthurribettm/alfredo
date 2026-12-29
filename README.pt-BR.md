@@ -6,7 +6,7 @@
 
 ![CI](https://github.com/arthurribettm/alfredo/actions/workflows/alfredo.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-Um robô de teste, feito com Playwright e TypeScript, que responde a uma pergunta antes de uma entrega: a versão pode sair? Escrevi esta versão pública do zero para mostrar as ideias por trás do robô que criei e rodo no trabalho.
+Um robô de teste, feito com Playwright e TypeScript, que responde a uma pergunta antes de uma entrega: a versão pode sair? Esta versão pública foi feita do zero, com IA escrevendo boa parte do código, para mostrar as ideias por trás do robô que criei e rodo no trabalho.
 
 ![A entrada do painel: o Alfredo diz que a versão 4.3 não pode sair e oferece três escolhas](docs/assets/dashboard-v3/entry-pt-desktop.png)
 
