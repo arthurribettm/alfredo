@@ -68,6 +68,12 @@ npm run robot -- --screen login-page,cart
 
 Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full run is the default. Each run updates `results/YYYY-MM-DD.csv`; `npm run report:pdf` builds the dashboard and saves `reports/dashboard.pdf`. Set `ALFREDO_WEBHOOK_URL` to send the run summary as JSON. Without it, the summary is printed to the console.
 
+## Harborline, the test target
+
+A fictional wholesale ERP to run the robot against: `npm run erp`. See the [specification](docs/harborline-spec.md) and the [report](docs/part1a-report.md). The robot does not test it yet.
+
+![Harborline dashboard](docs/assets/harborline/dashboard.png)
+
 ## The production version
 
 I built Alfredo at work to handle regression checks for a business application. A full run covers more than 400 screens across three environments.

@@ -18,9 +18,10 @@
     "roi": "tsx scripts/roi.ts",
     "screenshots": "tsx scripts/screenshot-dashboard.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts demo-app/tests/*.test.ts demo-app/src/releases/*.test.ts",
     "check": "npm run typecheck && npm run test",
-    "install:browsers": "playwright install --with-deps chromium"
+    "install:browsers": "playwright install --with-deps chromium",
+    "erp": "tsx demo-app/src/main.ts"
   },
   "dependencies": {
     "playwright": "^1.49.0",
