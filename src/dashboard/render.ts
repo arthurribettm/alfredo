@@ -36,10 +36,12 @@ th{background:var(--panel2);color:var(--muted);font-size:12px;text-transform:upp
 tr:last-child td{border-bottom:0}
 .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
 .pill.pass{background:rgba(63,185,80,.15);color:var(--pass)}.pill.fail{background:rgba(248,81,73,.15);color:var(--fail)}
+.pill.review{background:rgba(88,166,255,.18);color:#79c0ff}.legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin:0 0 12px}.table-wrap{overflow-x:auto}table{min-width:600px}.scroll-hint{display:none;color:var(--muted);font-size:12px}@media(max-width:700px){.scroll-hint{display:block}}
 .pill.flaky{background:rgba(210,153,34,.15);color:var(--warn)}.pill.none{background:var(--panel2);color:var(--muted)}
 .screen-title{font-weight:600}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--muted)}
 .muted{color:var(--muted)}
 details.fail{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--fail);border-radius:10px;margin-bottom:12px}
+details.fail.review{border-left-color:var(--accent)}
 details.fail>summary{cursor:pointer;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;list-style:none}
 details.fail>summary::-webkit-details-marker{display:none}
 details.fail>summary::before{content:"▸";color:var(--muted)}details.fail[open]>summary::before{content:"▾"}
@@ -59,7 +61,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center}
 function statusPill(r: ScreenResult | undefined): string {
   if (!r) return `<span class="pill none">n/a</span>`;
   if (r.status === "not-run") return `<span class="pill none">NOT RUN</span>`;
-  if (r.status === "defect" || r.status === "robot-error" || r.status === "needs-review" || r.status === "fail") return `<span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : r.status === "needs-review" ? "NEEDS REVIEW" : "DEFECT"}</span>`;
+  if (r.status === "defect" || r.status === "robot-error" || r.status === "needs-review" || r.status === "fail") return `<span class="pill ${r.status === "needs-review" ? "review" : "fail"}">${r.status === "robot-error" ? "ROBOT ERROR" : r.status === "needs-review" ? "NEEDS REVIEW" : "DEFECT"}</span>`;
   if (r.flaky) return `<span class="pill flaky" title="Failed first, passed on retry">PASS · flaky</span>`;
   return `<span class="pill pass">PASSED</span>`;
 }
@@ -78,8 +80,8 @@ function checksList(checks: CheckResult[]): string {
 function failureCard(r: ScreenResult, run: RunResult, assetBase: string): string {
   const env = run.environments.find((e) => e.name === r.environment);
   const failed = r.checks.filter((c) => c.status === "fail");
-  return `<details class="fail" id="${esc(r.environment)}--${esc(r.screen)}"${failed.length ? "" : ""}>
-  <summary><span class="pill fail">${r.status === "robot-error" ? "ROBOT ERROR" : r.status === "needs-review" ? "NEEDS REVIEW" : "DEFECT"}</span><span class="screen-title">${esc(r.title)}</span><span class="muted">on ${esc(env?.label ?? r.environment)}</span><span class="mono">${failed.length} failed check(s)</span></summary>
+  return `<details class="fail${r.status === "needs-review" ? " review" : ""}" id="${esc(r.environment)}--${esc(r.screen)}"${failed.length ? "" : ""}>
+  <summary><span class="pill ${r.status === "needs-review" ? "review" : "fail"}">${r.status === "robot-error" ? "ROBOT ERROR" : r.status === "needs-review" ? "NEEDS REVIEW" : "DEFECT"}</span><span class="screen-title">${esc(r.title)}</span><span class="muted">on ${esc(env?.label ?? r.environment)}</span><span class="mono">${failed.length} failed check(s)</span></summary>
   <div class="body">
     <div>
       <div class="mono" style="margin-bottom:8px"><a href="${esc(r.url)}">${esc(r.url)}</a></div>
@@ -172,7 +174,9 @@ export function renderRunPage(o: RenderOptions): string {
 </section>
 
 <h2>Screens × environments</h2>
-${matrix}
+<div class="legend" aria-label="Status legend"><span class="pill pass">PASSED</span><span class="pill fail">DEFECT / ROBOT ERROR</span><span class="pill review">NEEDS REVIEW</span><span class="pill flaky">FLAKY</span><span class="pill none">NOT RUN</span></div>
+<p class="scroll-hint">Scroll sideways to see all environments.</p>
+<div class="table-wrap">${matrix}</div>
 
 <h2>Failures (${failures.length})</h2>
 ${failures.length ? failures.map((r) => failureCard(r, run, o.assetBase)).join("") : `<div class="empty">No failures in this run. 🎉</div>`}
@@ -180,7 +184,7 @@ ${failures.length ? failures.map((r) => failureCard(r, run, o.assetBase)).join("
 <h2>Pass rate, last ${history.length} run${history.length === 1 ? "" : "s"}</h2>
 ${historyBars(history, run.id, o.runsBase)}
 <h2>Run history</h2>
-<table><thead><tr><th>Started</th><th>Result</th><th>Screens passed</th><th>Duration</th><th>Trigger</th></tr></thead><tbody>${historyRows}</tbody></table>
+<div class="table-wrap"><table><thead><tr><th>Started</th><th>Result</th><th>Screens passed</th><th>Duration</th><th>Trigger</th></tr></thead><tbody>${historyRows}</tbody></table></div>
 
 <footer>Generated by Alfredo · a reference implementation of an end-to-end QA robot · demo target: saucedemo.com &amp; the-internet.herokuapp.com</footer>
 </div></body></html>`;

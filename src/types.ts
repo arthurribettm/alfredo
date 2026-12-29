@@ -88,7 +88,7 @@ export const SettingsSchema = z
     ignoreRequests: z.array(z.string()).default([]),
     /**
      * Extra HTTP statuses accepted for page navigations. Single-page apps on static hosting often answer 404 for
-     * deep links while still rendering the page; accepted errors remain visible for review.
+     * deep links while still rendering the page; the loaded marker must be visible to accept the response.
      */
     acceptStatus: z.array(z.number().int()).default([]),
   })

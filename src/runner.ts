@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright";
+import { StepSchema } from "./types.js";
 import { fillTemplate, resolveUrl } from "./config.js";
 import type {
   Auth,
@@ -80,7 +81,7 @@ export async function loginOnce(
 
 type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
-async function checkElement(page: Page, check: ElementCheck, timeout: number): Promise<CheckResult> {
+async function checkElement(page: Page, check: ElementCheck, timeout: number, failureKind: () => "robot-error" | "needs-review"): Promise<CheckResult> {
   const name = `element: ${check.description ?? check.selector}`;
   const locator = page.locator(check.selector);
   try {
@@ -131,7 +132,7 @@ async function checkElement(page: Page, check: ElementCheck, timeout: number): P
     }
     return { name, status: "pass" };
   } catch (err) {
-    return { name, status: "fail", message: msg(err), failureKind: "needs-review" };
+    return { name, status: "fail", message: msg(err), failureKind: failureKind() };
   }
 }
 
@@ -147,11 +148,27 @@ async function attemptScreen(
   const url = resolveUrl(env, screen.path);
   const started = Date.now();
 
-  const context = await ctx.browser.newContext({
-    viewport: settings.viewport,
-    storageState: screen.login ? storageState : undefined,
-  });
-  const page = await context.newPage();
+  let context: BrowserContext | undefined;
+  let page: Page;
+  try {
+    context = await ctx.browser.newContext({
+      viewport: settings.viewport,
+      storageState: screen.login ? storageState : undefined,
+    });
+    page = await context.newPage();
+  } catch (err) {
+    const kind = ctx.browser.isConnected() ? "needs-review" : "robot-error";
+    return {
+      screen: screen.name, title: screen.title ?? screen.name, environment: env.name, url,
+      status: "defect", durationMs: Date.now() - started,
+      checks: [{ name: "browser setup", status: "fail", message: msg(err), failureKind: kind }],
+      consoleErrors: [], failedRequests: [], close: async () => { await context?.close().catch(() => {}); },
+    };
+  }
+  let crashed = false;
+  page.on("crash", () => { crashed = true; });
+  const executionFailure = (): "robot-error" | "needs-review" =>
+    !ctx.browser.isConnected() || page.isClosed() || crashed ? "robot-error" : "needs-review";
   const consoleErrors: string[] = [];
   const failedRequests: string[] = [];
   const checks: CheckResult[] = [];
@@ -179,11 +196,27 @@ async function attemptScreen(
     }
   });
 
-  const close = () => context.close();
+  const close = async () => { await context.close().catch(() => {}); };
   try {
-    // 1. The page opens and answers with a non-error status.
+    // Validate configuration and selectors on a blank page, independently of the target page.
+    for (const step of screen.steps) {
+      if (!StepSchema.safeParse(step).success) {
+        checks.push({ name: "step configuration", status: "fail", message: "Invalid step configuration", failureKind: "robot-error" });
+        throw new StopScreen();
+      }
+    }
+    for (const selector of [screen.waitFor, ...screen.steps.map((step) => step.selector), ...screen.elements.map((element) => element.selector)]) {
+      try {
+        await page.locator(selector).count();
+      } catch (err) {
+        checks.push({ name: "selector configuration", status: "fail", message: msg(err), failureKind: "robot-error" });
+        throw new StopScreen();
+      }
+    }
+
+    // 1. Navigate, then verify the loaded marker before accepting an error status.
     const response = await page.goto(url, { timeout, waitUntil: "domcontentloaded" }).catch((err: unknown) => {
-      checks.push({ name: "page opens", status: "fail", message: msg(err), failureKind: "needs-review" });
+      checks.push({ name: "page opens", status: "fail", message: msg(err), failureKind: executionFailure() });
       throw new StopScreen();
     });
     const status = response?.status() ?? 0;
@@ -191,16 +224,26 @@ async function attemptScreen(
       checks.push({ name: "page opens", status: "fail", message: `HTTP ${status}`, failureKind: status === 0 ? "needs-review" : "defect" });
       throw new StopScreen();
     }
-    checks.push(status >= 400
-      ? { name: "page opens", status: "fail", message: `HTTP ${status} (accepted by configuration; review required)`, failureKind: "needs-review" }
-      : { name: "page opens", status: "pass", message: `HTTP ${status}` });
+    const pageCheck: CheckResult = status >= 400
+      ? { name: "page opens", status: "skipped", message: `HTTP ${status} accepted by configuration; loaded marker not verified` }
+      : { name: "page opens", status: "pass", message: `HTTP ${status}` };
+    checks.push(pageCheck);
 
     // 2. The "loaded" marker is visible.
     try {
       await page.locator(screen.waitFor).first().waitFor({ state: "visible", timeout });
       checks.push({ name: `loaded: ${screen.waitFor}`, status: "pass" });
+      if (status >= 400) {
+        pageCheck.status = "pass";
+        pageCheck.message = `HTTP ${status} accepted by configuration; loaded marker verified`;
+        delete pageCheck.failureKind;
+      }
     } catch (err) {
-      checks.push({ name: `loaded: ${screen.waitFor}`, status: "fail", message: msg(err), failureKind: "needs-review" });
+      if (status >= 400 && executionFailure() === "needs-review") {
+        pageCheck.status = "fail";
+        pageCheck.failureKind = "needs-review";
+      }
+      checks.push({ name: `loaded: ${screen.waitFor}`, status: "fail", message: msg(err), failureKind: executionFailure() });
       throw new StopScreen();
     }
 
@@ -211,7 +254,7 @@ async function attemptScreen(
         await runStep(page, step, env, timeout);
         checks.push({ name: label, status: "pass" });
       } catch (err) {
-        checks.push({ name: label, status: "fail", message: msg(err), failureKind: "needs-review" });
+        checks.push({ name: label, status: "fail", message: msg(err), failureKind: executionFailure() });
         throw new StopScreen();
       }
     }
@@ -220,15 +263,18 @@ async function attemptScreen(
       try {
         await page.waitForURL(re, { timeout });
         checks.push({ name: `url matches ${screen.expectUrl}`, status: "pass" });
-      } catch {
-        checks.push({ name: `url matches ${screen.expectUrl}`, status: "fail", message: `current URL is ${page.url()}` });
+      } catch (err) {
+        const kind = executionFailure();
+        checks.push(kind === "robot-error"
+          ? { name: `url matches ${screen.expectUrl}`, status: "fail", message: msg(err), failureKind: kind }
+          : { name: `url matches ${screen.expectUrl}`, status: "fail", message: `current URL is ${page.url()}` });
       }
     }
 
     // 4. Key elements.
-    for (const el of screen.elements) checks.push(await checkElement(page, el, timeout));
+    for (const el of screen.elements) checks.push(await checkElement(page, el, timeout, executionFailure));
   } catch (err) {
-    if (!(err instanceof StopScreen)) checks.push({ name: "robot", status: "fail", message: msg(err), failureKind: "needs-review" });
+    if (!(err instanceof StopScreen)) checks.push({ name: "robot", status: "fail", message: msg(err), failureKind: executionFailure() });
   }
 
   // 5. Console and network hygiene, evaluated after everything else had time to happen.
