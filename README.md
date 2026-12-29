@@ -1,3 +1,5 @@
+[English](README.md) · [Português](README.pt-BR.md)
+
 <img src="docs/assets/alfredo-icon.png" width="96" alt="Alfredo mascot">
 
 # Alfredo
@@ -6,11 +8,11 @@
 
 A Playwright and TypeScript test robot that answers one question before a release: can it ship? I wrote this public version from scratch to show the ideas behind the robot I built and run at work.
 
-![The release panel: Can 4.3 ship? No.](docs/assets/dashboard-v2/first-fold-desktop.png)
+![The dashboard entrance: Alfredo says version 4.3 cannot ship and offers three choices](docs/assets/dashboard-v3/entry-en-desktop.png)
 
-It runs against Harborline, a wholesale system with 108 screens in three environments, then publishes a panel with what broke, what was expected, what it got and a screenshot.
+It runs against Harborline, a wholesale system with 108 screens in three environments, then publishes a dashboard, in English and Portuguese, with what broke, what was expected, what it got and a screenshot.
 
-**In a blind run it found 20 of 26 planted defects.** It also found 4 real problems nobody planted, and raised no false alarm on a build without the planted ones; it did raise one question about the specification, marked for review. It missed 6, and the panel says why.
+**In a blind run it found 20 of 26 planted defects.** It also found 4 real problems nobody planted, and raised no false alarm on a build without the planted ones; it did raise one question about the specification, marked for review. It missed 6, and the dashboard says why.
 
 Read that with care: Harborline is fictional and made with AI. One session built it and hid the defects, another session of the same model wrote the robot with the [specification](docs/harborline-spec.md) and the running system to explore, without seeing the code or the list of defects. Planted defects do not show how it would do on a real system.
 
@@ -22,9 +24,13 @@ npm run dashboard    # builds site/index.html
 npm run score        # scores the frozen blind run against the answer key
 ```
 
-The blind run is kept unchanged in [`results-blind/`](results-blind/README.md). To score a new one: `npm run score -- --run results/harborline/run.json`. Details: [robot report](docs/part1b-report.md), [panel report](docs/part2-report.md), [run format](docs/run-format.md).
+The blind run is kept unchanged in [`results-blind/`](results-blind/README.md). To score a new one: `npm run score -- --run results/harborline/run.json`. Details: [robot report](docs/part1b-report.md), [dashboard report](docs/part2-report.md), [run format](docs/run-format.md).
 
 **[Open the live dashboard](https://arthurribettm.github.io/alfredo/)**, rebuilt by GitHub Actions.
+
+![The problems page: the list of new problems beside the detail of one, with its screenshot](docs/assets/dashboard-v3/problems-en-desktop.png)
+
+![The screens page: one square per screen, grouped by module, marked where there is a problem](docs/assets/dashboard-v3/screens-en-desktop.png)
 
 ## How it reads a failure
 

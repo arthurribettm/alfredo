@@ -8,7 +8,7 @@
 | `npm run harborline -- --clean` | O mesmo, no sistema sem os defeitos plantados. |
 | `npm run score` | Compara a rodada com o gabarito (padrão: `results-blind/run.json`). |
 | `npm run dashboard` | Gera o painel em `site/` (usa a última rodada local; sem ela, a rodada às cegas). |
-| `npm run screenshots:panel` | Abre o painel em 1366 e 390 px, testa filtros, teclado e link direto, e tira as capturas. |
+| `npm run screenshots:panel` | Abre o painel nos dois idiomas, em 1366 e 390 px, testa teclado, rolagem e console, e tira as capturas. |
 
 ## Decisões
 
@@ -16,7 +16,7 @@
 - `results-blind/` tem a rodada de 29/12/2026 (run.json, 72 capturas). Nenhum script escreve lá.
 - O gabarito está em `eval/harborline-answer-key.json`; um teste garante que nada em `src/` o lê.
 - Critério do placar em `eval/harborline-criterion.json` (tela e tipo de falha).
-- Painel: HTML estático gerado por `scripts/panel/build.ts`, com um JS pequeno só para os filtros. Cada achado tem endereço próprio (`#F-…`). Fontes locais (Libre Caslon Display e Public Sans, SIL OFL).
+- Painel: páginas HTML estáticas geradas por `scripts/panel/build.ts`, em inglês (`site/`) e português (`site/pt/`), que funcionam sem JavaScript. Cada achado tem sua página (`problem-F-….html`). Fonte local (Public Sans, SIL OFL).
 - O painel do robô menor (loja) passou para `npm run dashboard:shop`. `demo` e `screenshots` não mudaram.
 - **Mudei o `.github/workflows/alfredo.yml`:** o job do robô agora roda `harborline` e `dashboard`, sem os passos de histórico e triagem. Os gatilhos são os mesmos. Vale conferir antes do push.
 
@@ -27,7 +27,7 @@
 | Rodada completa a partir deste repositório | 156,9 s, `no-go`, 37 achados |
 | Rodada no sistema limpo | 131,0 s, 108 telas, 926 checagens de regra por ambiente |
 | Achados na rodada às cegas | 37: 15 novos no staging (5 altos), 20 já em produção, 1 corrigido, 1 dúvida da especificação |
-| `npm run check` | 105 de 105 testes passam |
+| `npm run check` | 107 de 107 testes passam |
 | `npm run eval` | passa, sem regressão |
 
 ## Placar
@@ -61,10 +61,9 @@ No sistema limpo, nos três ambientes: 6 achados, sendo os 4 problemas reais e a
 
 ## Painel: o que conferi
 
-- 1366 e 390 px sem rolagem lateral; capturas em `docs/assets/dashboard-v2/`.
-- Filtros (inclusive o resultado vazio e o `Clear`), link direto em carga nova, teclado (pular para o conteúdo, Tab até a linha, Enter, voltar) e console sem erros.
-- Contraste calculado da paleta: texto de 5,8:1 para cima em branco e no fundo cinza; anel de foco por volta de 3:1.
-- O detector do `impeccable` deu 7 avisos de `cramped-padding` em divisórias. Nas capturas o respiro está certo; tratei como falso positivo.
+- 1366 e 390 px sem rolagem lateral, nos dois idiomas; a entrada também sem rolagem vertical em 1366x768. Capturas em `docs/assets/dashboard-v3/`.
+- Teclado (pular para o conteúdo, Tab até a linha, Enter), lista e detalhe em duas etapas no celular, um resumo por vez na planta e console sem erros.
+- Testes: números vindos dos dados, texto reserva nos dois idiomas, nenhum link quebrado e nenhuma frase em inglês nas páginas em português.
 
 ## O que não testei
 

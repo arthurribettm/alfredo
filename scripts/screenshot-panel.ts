@@ -1,78 +1,76 @@
-/** `npm run screenshots:panel` (after `npm run dashboard`): checks the panel in one browser and saves docs/assets/dashboard-v2/. */
+/** `npm run screenshots:panel` (after `npm run dashboard`): checks the panel in one browser and saves docs/assets/dashboard-v3/. */
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 
-const url = pathToFileURL(path.resolve("site/index.html")).href;
-const out = "docs/assets/dashboard-v2";
+const out = "docs/assets/dashboard-v3";
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const errors: string[] = [];
 
+const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const scroll = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+
 try {
-  for (const [label, width, height] of [["desktop", 1366, 768], ["mobile", 390, 844]] as const) {
-    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    const shot = (name: string) => page.screenshot({ path: `${out}/${name}-${label}.png` });
-    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  for (const lang of ["en", "pt"]) {
+    const url = (file: string) => pathToFileURL(path.resolve("site", lang === "pt" ? "pt" : "", file)).href;
+    for (const [device, width, height] of [["desktop", 1366, 768], ["mobile", 390, 844]] as const) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      const open = async (file: string) => {
+        await page.goto(url(file));
+        await page.evaluate(() => document.fonts.ready);
+        assert.equal(await overflow(page), 0, `${lang} ${device} ${file}: sideways scroll`);
+      };
+      const shot = (name: string) => page.screenshot({ path: `${out}/${name}-${lang}-${device}.png` });
 
-    await page.goto(url);
-    await page.evaluate(() => document.fonts.ready);
-    assert.equal(await overflow(), 0, `${label}: sideways scroll`);
-    await shot("first-fold");
-    await page.screenshot({ path: `results/panel-${label}.png`, fullPage: true });
+      await open("index.html");
+      if (device === "desktop") assert.equal(await scroll(page), 0, `${lang}: the entrance scrolls at 1366x768`);
+      await shot("entry");
+      await open("problems.html");
+      const first = (await page.locator(".row").first().getAttribute("href"))!;
+      if (device === "mobile") {
+        await shot("list");
+        await page.locator(".row").first().click();
+        await page.evaluate(() => document.fonts.ready);
+        assert.equal(await overflow(page), 0, `${lang}: sideways scroll on a problem`);
+        assert.ok(!(await page.locator(".list").isVisible()), "one step at a time");
+        await shot("detail");
+        await page.locator(".back a").click();
+        assert.ok(await page.locator(".list").isVisible(), "back returns to the list");
+      } else {
+        await shot("problems");
+        await open(first);
+        assert.ok(await page.locator(".row[aria-current=page]").isVisible(), "a shared address selects its row");
+      }
 
-    const rows = page.locator(".rows li:visible");
-    const total = await rows.count();
-    await page.selectOption("[name=situation]", "new");
-    const onlyNew = await rows.count();
-    await page.selectOption("[name=env]", "production");
-    assert.equal(await rows.count(), 0, "nothing new in 4.3 shows in production");
-    assert.ok(await page.locator(".empty").isVisible());
-    await page.getByRole("button", { name: "Clear" }).click();
-    await page.waitForFunction((n) => document.querySelectorAll(".rows li:not([hidden])").length === n, total);
-    await page.selectOption("[name=module]", "finance");
-    console.log(`${label}: ${total} findings, ${onlyNew} new, ${await rows.count()} in finance`);
-    await page.getByRole("button", { name: "Clear" }).click();
+      await open("screens.html");
+      if (device === "mobile") await shot("map");
+      else await shot("screens");
+      await page.locator("a.sq").nth(3).click();
+      assert.equal(await page.locator(".panel:visible").count(), 1, "one summary at a time");
 
-    await page.locator(".module summary").nth(2).click();
-    await page.locator("#coverage").evaluate((el) => el.scrollIntoView());
-    assert.equal(await overflow(), 0, `${label}: sideways scroll with a module open`);
-    await shot("coverage");
-    await page.locator("#robot").evaluate((el) => el.scrollIntoView());
-    await shot("robot");
-    await page.locator("#robot").screenshot({ path: `results/panel-robot-${label}.png` });
+      for (const file of ["robot.html", "how.html", "known.html", "fixed.html"]) {
+        await open(file);
+        const name = file.replace(".html", "");
+        if (device === "desktop" && (name === "robot" || name === "how")) await shot(name);
+      }
 
-    // A direct link, from a fresh load.
-    const first = await page.locator(".rows a").first().getAttribute("href");
-    await page.goto("about:blank");
-    await page.goto(url + first);
-    assert.ok(await page.locator(first!).isVisible());
-    assert.ok(!(await page.locator("#overview").isVisible()));
-    await page.evaluate(() => document.fonts.ready);
-    assert.equal(await overflow(), 0, `${label}: sideways scroll on a finding`);
-    await shot("finding");
-    await page.screenshot({ path: `results/panel-finding-${label}.png`, fullPage: true });
-
-    // Keyboard only: skip link, a row, Enter, and back.
-    await page.goto("about:blank");
-    await page.goto(url);
-    await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement!.className), "skip");
-    for (let i = 0; i < 40; i++) {
+      // Keyboard only: the skip link, then a row, then Enter.
+      await open("problems.html");
       await page.keyboard.press("Tab");
-      if (await page.evaluate(() => !!document.activeElement!.closest(".rows"))) break;
+      assert.equal(await page.evaluate(() => document.activeElement!.className), "skip");
+      for (let i = 0; i < 20; i++) {
+        await page.keyboard.press("Tab");
+        if (await page.evaluate(() => document.activeElement!.className === "row")) break;
+      }
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/problem-F-/);
+      await page.close();
     }
-    await page.keyboard.press("Enter");
-    assert.ok(await page.locator(".finding:target").isVisible(), "Enter opens the finding");
-    await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement!.textContent), "Back to all findings");
-    await page.keyboard.press("Enter");
-    assert.ok(await page.locator("#findings").isVisible(), "back returns to the list");
-    await page.close();
   }
   assert.deepEqual(errors, []);
   console.log("panel: ok");

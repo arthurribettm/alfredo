@@ -1,24 +1,25 @@
-/**
- * `npm run dashboard [-- --run results/harborline/run.json]`: run.json to a static page in site/.
- * Lives outside src/ because "How good is the robot?" scores the blind run against the answer key.
- */
+/** `npm run dashboard`: turns a run.json into static pages that answer "can this release ship?", in English and in Portuguese. */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { ENVIRONMENTS, RELEASE_NOTES } from "../../demo-app/src/versions.js";
+import { ENVIRONMENTS } from "../../demo-app/src/versions.js";
 import { loadClean, loadCriterion, loadKey, score } from "../score.js";
+import { ENV_NAMES, MODULES, PHRASES, PROBLEMS_NOBODY_PLANTED, RULES, SCREENS, SECTIONS, stepPt, valuePt } from "./pt.js";
 import { headline, step } from "./words.js";
 
-const ENVS = ["production", "staging", "development"] as const;
-type Env = (typeof ENVS)[number];
-
-interface Evidence { environment: Env; screen: string; profile: string; expected: string; observed: string; path: string; steps: string[]; screenshot?: string }
-interface Finding { id: string; check: string; title: string; spec: string; severity: string; classification: string; environments: Env[]; evidence: (Evidence & { aspect?: string })[] }
+type Env = "production" | "staging" | "development";
+type Lang = "en" | "pt";
+interface Evidence {
+  environment: Env; screen: string; profile: string; expected: string; observed: string; path: string;
+  steps: string[]; screenshot?: string; aspect?: string;
+}
+interface Finding {
+  id: string; check: string; title: string; spec: string; severity: string; classification: string;
+  environments: Env[]; evidence: Evidence[];
+}
 export interface Run {
-  formatVersion: number;
-  generatedAt: string;
-  durationMs: number;
+  formatVersion: number; generatedAt: string; durationMs: number;
   environments: { name: Env; version: string }[];
   screens: { id: string; module: string; results: Partial<Record<Env, { status: string; path: string }>> }[];
   checks: { id: string; title: string; screen: string; results: Partial<Record<Env, { classification: string }>> }[];
@@ -27,31 +28,36 @@ export interface Run {
   decision: { value: "go" | "no-go" | "review" };
 }
 
-/** Why the blind run missed each one, from reading the robot's code against the seeded data. */
-const MISS_REASONS: Record<string, string> = {
-  R04: "Its order-to-delivery test ships an order with one line. The defect needs three lines or more.",
-  R06: "The customer it picked pays in 15 days, so the due date never crosses into another month, which is when the date comes out a day early.",
-  R07: "It checks branch limits on lists, search and one report. The ageing report was only recalculated as an administrator, who sees every branch anyway.",
-  R11: "It opens one record per screen. The supplier it opened has notes, and the defect only hits suppliers without notes.",
-  R18: "The orders shipped exactly 31 days ago belong to a branch its sales user cannot see, so it tried a much older order, which is refused even with the defect.",
-  R20: "It tries one delivery that is too heavy for a vehicle, never several deliveries adding up on the same day.",
+const REPOSITORY = "https://github.com/arthurribettm/alfredo";
+
+/** Why the blind run missed each one, from reading the robot's code against the seeded data: [English, Portuguese]. */
+const MISS_REASONS: Record<string, [string, string]> = {
+  R04: ["Its order-to-delivery test ships an order with one line. The defect needs three lines or more.",
+    "O teste de pedido até a entrega envia um pedido com uma linha só. O defeito só aparece com três ou mais."],
+  R06: ["The customer it picked pays in 15 days, so the due date never crosses into another month, which is when the date comes out a day early.",
+    "O cliente escolhido paga em 15 dias, então o vencimento nunca cai em outro mês, que é quando a data sai um dia antes."],
+  R07: ["It checks branch limits on lists, search and one report. The ageing report was only recalculated as an administrator, who sees every branch anyway.",
+    "O limite por filial é conferido nas listas, na busca e em um relatório. O de atraso só foi recalculado como administrador, que já vê todas as filiais."],
+  R11: ["It opens one record per screen. The supplier it opened has notes, and the defect only hits suppliers without notes.",
+    "O robô abre um registro por tela. O fornecedor aberto tem observações, e o defeito só atinge quem não tem."],
+  R18: ["The orders shipped exactly 31 days ago belong to a branch its sales user cannot see, so it tried a much older order, which is refused even with the defect.",
+    "Os pedidos enviados há exatos 31 dias são de uma filial que o vendedor do teste não vê. Ele tentou um bem mais antigo, recusado mesmo com o defeito."],
+  R20: ["It tries one delivery that is too heavy for a vehicle, never several deliveries adding up on the same day.",
+    "O teste tenta uma entrega pesada demais para o veículo, nunca várias somadas no mesmo dia."],
+};
+const MISSED_PT: Record<string, string> = {
+  R04: "Enviar um pedido com 3 linhas ou mais não baixa a última linha do estoque.",
+  R06: "O vencimento sai um dia antes quando cai em um mês diferente do mês da fatura.",
+  R07: "O relatório de atraso inclui outras filiais para quem não é administrador.",
+  R11: "O resumo da página vem cortado para fornecedor sem observações e gera erro no console.",
+  R18: "Uma devolução é aceita um dia depois de o prazo acabar.",
+  R20: "A conferência de capacidade ignora a carga já marcada para o veículo naquele dia.",
 };
 
 const esc = (value: unknown) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const sentence = (id: string) => esc(id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, " "));
-const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const rank: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
 export type Situation = "new" | "known" | "review" | "development" | "fixed";
-const GROUPS: { key: Situation; title: string; note?: string }[] = [
-  { key: "new", title: "Broke in 4.3" },
-  { key: "known", title: "Already broken in production" },
-  { key: "review", title: "Needs a person to decide" },
-  { key: "development", title: "Only in 4.4, the development build" },
-  { key: "fixed", title: "Fixed in 4.3" },
-];
-
 export function situationOf(run: Run, finding: Finding): Situation {
   const { comparison: c } = run;
   if (c.newInStaging.includes(finding.id)) return "new";
@@ -65,201 +71,325 @@ export function situationOf(run: Run, finding: Finding): Situation {
 /** The evidence to lead with: staging if the finding is there, since that is the release in question. */
 const lead = (f: Finding) => f.evidence.find((e) => e.environment === "staging") ?? f.evidence[0]!;
 
-export function buildPage(run: Run, blind: Run): string {
+const TABS = [
+  { key: "new", file: "problems.html" },
+  { key: "known", file: "known.html" },
+  { key: "fixed", file: "fixed.html" },
+] as const;
+type Tab = (typeof TABS)[number]["key"];
+
+/** Every page of the site, by its path inside it. */
+export function buildSite(run: Run, blind: Run): Map<string, string> {
   if (run.formatVersion !== 1) throw new Error(`run.json format ${run.formatVersion}; this page reads 1`);
-  const moduleOf = new Map(run.screens.map((s) => [s.id, s.module]));
-  const modules = [...new Set(run.screens.map((s) => s.module))];
-  const findings = [...run.findings].sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3) || headline(a).localeCompare(headline(b)));
-  const groups = GROUPS.map((g) => ({ ...g, items: findings.filter((f) => situationOf(run, f) === g.key) }));
-  const size = (key: Situation) => groups.find((g) => g.key === key)!.items.length;
-  const modulesOf = (f: Finding) => [...new Set(f.evidence.map((e) => moduleOf.get(e.screen) ?? "home"))];
-
-  const broke = groups[0]!.items;
-  const high = broke.filter((f) => f.severity === "high").length;
-  const value = run.decision.value;
-  const answer = value === "no-go" ? "No." : value === "go" ? "Yes." : "Not yet.";
-  const reason = broke.length
-    ? `${count(broke.length, "thing")} that work${broke.length === 1 ? "s" : ""} in production ${broke.length === 1 ? "is" : "are"} broken in 4.3, ${high} of them serious.`
-    : value === "go" ? "No new problem was found in 4.3." : "The run has open questions or did not cover everything.";
-  const notes = RELEASE_NOTES.find((n) => n.version === ENVIRONMENTS.staging.version)?.changes ?? [];
-
-  const worst = broke.slice(0, 3).map((f) => `<li><a href="#${f.id}">${esc(headline(f))}</a></li>`).join("");
-  const tally = [
-    ["new", "new in 4.3", size("new")],
-    ["known", "already in production", size("known")],
-    ["fixed", "fixed in 4.3", size("fixed")],
-  ] as const;
-
-  const row = (f: Finding, key: Situation) => {
-    const e = lead(f);
-    return `<li data-env="${f.environments.join(" ")}" data-module="${modulesOf(f).join(" ")}" data-situation="${key}">
-<a href="#${f.id}"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span>
-<span class="what"><strong>${esc(headline(f))}</strong><span class="got">Expected ${esc(clip(e.expected, 70))}</span><span class="got">Got <b>${esc(clip(e.observed, 70))}</b></span></span>
-<span class="where">${sentence(moduleOf.get(e.screen) ?? "home")}<span>${esc(f.environments.join(", "))}</span></span></a></li>`;
-  };
-
-  const list = groups.filter((g) => g.items.length).map((g) => `<section class="group" aria-labelledby="g-${g.key}">
-<h3 id="g-${g.key}">${g.title} <span class="n">${g.items.length}</span></h3>
-<ul class="rows">${g.items.map((f) => row(f, g.key)).join("\n")}</ul>
-</section>`).join("\n");
-
-  const detail = (f: Finding) => {
-    const key = situationOf(run, f);
-    // The same contradiction in several environments is one block.
-    const same = new Map<string, Evidence[]>();
-    for (const e of f.evidence) {
-      const id = `${e.screen} ${e.expected} ${e.observed}`;
-      same.set(id, [...(same.get(id) ?? []), e]);
-    }
-    const all = [...same.values()].sort((a, b) => Number(b.some((e) => e.environment === "staging")) - Number(a.some((e) => e.environment === "staging")));
-    const block = (items: Evidence[]) => {
-      const e = items.find((x) => x.environment === "staging") ?? items[0]!;
-      const envs = [...new Set(items.map((x) => x.environment))];
-      const shot = e.screenshot ? `<figure><a href="${esc(e.screenshot)}"><img src="${esc(e.screenshot)}" alt="${sentence(e.screen)} screen in ${e.environment}" loading="lazy"></a><figcaption>${sentence(e.screen)} in ${e.environment}, as the robot saw it. Open the image to see it full size.</figcaption></figure>` : "";
-      return `<div class="evidence">
-<h3>${sentence(e.screen)} <span>${esc(envs.join(", "))}</span></h3>
-<dl class="versus"><div><dt>Expected</dt><dd>${esc(e.expected)}</dd></div><div class="bad"><dt>Got</dt><dd>${esc(e.observed)}</dd></div></dl>
-<p>Signed in as <strong>${esc(e.profile)}</strong>. Page <code>${esc(e.path)}</code></p>
-<h4>Steps</h4><ol>${e.steps.map((raw) => { const { words, call } = step(raw); return `<li>${esc(words)}${call ? `<details class="call"><summary>Request</summary><code>${esc(call)}</code></details>` : ""}</li>`; }).join("")}</ol>
-${shot}</div>`;
-    };
-    const rest = all.slice(1);
-    return `<article class="finding" id="${f.id}" tabindex="-1" aria-labelledby="h-${f.id}">
-<p class="back"><a href="#findings">Back to all findings</a></p>
-<h2 id="h-${f.id}">${esc(headline(f))}</h2>
-<p class="rule"><strong>Rule</strong> ${esc(f.title)}</p>
-<p class="facts"><span class="sev sev-${esc(f.severity)}">${esc(f.severity)}</span> ${GROUPS.find((g) => g.key === key)!.title}. Seen in ${esc(f.environments.join(", "))}. Section ${esc(f.spec)} of the specification. <span class="id">${f.id}</span></p>
-${block(all[0]!)}
-${rest.length ? `<details><summary>${count(rest.length, "more place")} where this shows</summary>${rest.map(block).join("")}</details>` : ""}
-</article>`;
-  };
-
-  // Coverage: every screen in every environment, with the findings that touch it.
-  const touching = new Map<string, Set<string>>();
-  const touch = (screen: string, env: Env, id: string) => {
-    const key = `${screen} ${env}`;
-    touching.set(key, (touching.get(key) ?? new Set()).add(id));
-  };
-  for (const f of run.findings) for (const e of f.evidence) touch(e.screen, e.environment, f.id);
-  for (const check of run.checks) {
-    for (const f of run.findings.filter((x) => x.check === check.id)) {
-      for (const env of f.environments) if (check.results[env] && check.results[env]!.classification !== "passed") touch(check.screen, env, f.id);
-    }
+  const site = new Map<string, string>();
+  for (const lang of ["en", "pt"] as const) {
+    for (const [file, html] of buildLanguage(run, blind, lang)) site.set(lang === "pt" ? `pt/${file}` : file, html);
   }
-  const stateOf = (screen: Run["screens"][number], env: Env) => {
-    const result = screen.results[env];
-    const ids = [...(touching.get(`${screen.id} ${env}`) ?? [])];
-    const confirmed = ids.filter((id) => ["defect", "unstable"].includes(run.findings.find((f) => f.id === id)!.classification));
-    if (!result) return { state: "none", text: "not run", ids };
-    if (confirmed.length || result.status === "defect") return { state: "bad", text: confirmed.length ? count(confirmed.length, "problem") : "did not open", ids };
-    if (ids.length || (result.status !== "passed" && result.status !== "flaky")) return { state: "maybe", text: "to review", ids };
-    return { state: "ok", text: "ok", ids };
+  return site;
+}
+
+function buildLanguage(run: Run, blind: Run, lang: Lang): Map<string, string> {
+  const pt = lang === "pt";
+  const say = (en: string, br: string) => (pt ? br : en);
+  const count = (n: number, en: [string, string], br: [string, string]) => `${n} ${(pt ? br : en)[n === 1 ? 0 : 1]}`;
+  const up = pt ? "../" : "";
+  const version = run.environments.find((e) => e.name === "staging")?.version ?? ENVIRONMENTS.staging.version;
+  const production = run.environments.find((e) => e.name === "production")?.version ?? ENVIRONMENTS.production.version;
+
+  const moduleOf = new Map(run.screens.map((s) => [s.id, s.module]));
+  const moduleName = (id: string) => (pt ? MODULES[id] : undefined) ?? id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, " ");
+  const screenName = (id: string) => (pt ? SCREENS[id] : undefined) ?? id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, " ");
+  const envName = (env: Env) => (pt ? ENV_NAMES[env] : env);
+  /** Text the system under test wrote and that has no Portuguese is marked as English. */
+  const english = (text: string) => `<span lang="en">${esc(text)}</span>`;
+  const value = (text: string) => {
+    if (!pt) return esc(text);
+    const translated = valuePt(text);
+    if (translated === undefined) return /[a-z]{3}/i.test(text) ? english(text) : esc(text);
+    return translated === text && /\{.*[a-z]{3}/i.test(text) ? english(text) : esc(translated);
   };
-  const titleOf = new Map(run.findings.map((f) => [f.id, headline(f)]));
-  const link = (id: string, text: string) => `<a href="#${id}" aria-label="${esc(`${text}: ${titleOf.get(id)}`)}">${text}</a>`;
-  // One link per finding, so that none is reachable only from the list.
-  const cell = ({ ids, text }: { ids: string[]; text: string }) =>
-    ids.length > 1 ? `${text} ${ids.map((id, i) => link(id, String(i + 1))).join(" ")}` : ids.length ? link(ids[0]!, text) : text;
-  const coverage = modules.map((module) => {
-    const screens = run.screens.filter((s) => s.module === module);
-    const states = screens.map((s) => ({ screen: s, cells: ENVS.map((env) => stateOf(s, env)) }));
-    const flagged = states.filter((s) => s.cells.some((c) => c.state === "bad" || c.state === "maybe")).length;
-    const pixels = ENVS.map((env, i) => `<span class="pixels" data-label="${env}">${states.map((s) => `<i class="${s.cells[i]!.state}"></i>`).join("")}</span>`).join("");
-    const rows = states.map(({ screen, cells }) => `<tr><th scope="row">${sentence(screen.id)}</th>${cells.map((c) => `<td class="${c.state}">${cell(c)}</td>`).join("")}</tr>`).join("");
-    return `<details class="module" data-module="${module}"><summary><span class="name">${sentence(module)}</span><span class="of">${flagged ? `${flagged} of ${screens.length} screens flagged` : `${count(screens.length, "screen")}, all ok`}</span><span class="strip" aria-hidden="true">${pixels}</span></summary>
-<table><thead><tr><th scope="col">Screen</th>${ENVS.map((env) => `<th scope="col">${env}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></details>`;
-  }).join("\n");
+  /** A finding with no phrase of its own is named by what was expected and seen. */
+  const title = (f: Finding) => {
+    if (!pt) return headline(f);
+    const e = f.evidence[0]!;
+    const known = PHRASES[f.id];
+    if (known) return known;
+    const clip = (text: string) => (text.length > 60 ? `${text.slice(0, 59)}…` : text);
+    const part = (text: string) => clip(valuePt(text) ?? text);
+    return `${screenName(e.screen)}: esperado ${part(e.expected)}, obtido ${part(e.observed)}`;
+  };
 
-  const key = loadKey();
-  const criterion = loadCriterion();
-  const result = score(blind.findings, key, criterion, loadClean());
-  const shown = new Set(run.findings.map((f) => f.id));
-  const unplanted = result.unplanted.filter((p) => p.findings.length);
-  const misses = result.defects.filter((d) => !d.found).map((d) => `<li><h4>${esc(d.defect.description)}</h4><p>${esc(MISS_REASONS[d.defect.id] ?? "Not analysed.")}</p></li>`).join("");
-  const extras = unplanted.map((p) => {
-    const id = p.findings.find((x) => shown.has(x));
-    return `<li>${id ? `<a href="#${id}">${esc(p.title)}</a>` : esc(p.title)}</li>`;
-  }).join("");
-  const squares = result.defects.map((d) => `<i class="${d.found ? "hit" : "miss"}" title="${d.defect.id} ${d.found ? "found" : "missed"}"></i>`).join("");
+  const severity = (f: Finding) => ({ high: say("Serious", "Grave"), medium: say("Medium", "Médio"), low: say("Minor", "Leve") })[f.severity] ?? esc(f.severity);
+  const findings = [...run.findings].sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3) || title(a).localeCompare(title(b), lang));
+  const of = (key: Situation) => findings.filter((f) => situationOf(run, f) === key);
+  const broke = of("new");
+  const serious = broke.filter((f) => f.severity === "high").length;
+  const open = findings.length - of("fixed").length;
+  const decision = run.decision.value;
+  const verdict = decision === "no-go"
+    ? say(`Version ${version} cannot ship`, `A versão ${version} não pode sair`)
+    : decision === "go"
+      ? say(`Version ${version} can ship`, `A versão ${version} pode sair`)
+      : say(`I cannot clear version ${version} yet`, `Ainda não dá para liberar a versão ${version}`);
+  const tally = broke.length
+    ? `${count(broke.length, ["new problem", "new problems"], ["problema novo", "problemas novos"])}, ${count(serious, ["serious", "serious"], ["grave", "graves"])}`
+    : say("No new problems in this run", "Nenhum problema novo nesta rodada");
+  const speech = broke.length
+    ? say(
+      `I opened ${run.screens.length} screens. ${count(broke.length, ["thing that worked has stopped working", "things that worked have stopped working"], ["", ""])}, and ${serious === 0 ? "none is" : serious === 1 ? "1 is" : `${serious} are`} serious.`,
+      `Abri ${run.screens.length} telas. ${broke.length === 1 ? "1 coisa que funcionava parou de funcionar" : `${broke.length} coisas que funcionavam pararam de funcionar`}, e ${serious === 0 ? "nenhuma é grave" : serious === 1 ? "1 é grave" : `${serious} são graves`}.`,
+    )
+    : decision === "go"
+      ? say(`I opened ${run.screens.length} screens and found no new problem. The version can ship.`, `Abri ${run.screens.length} telas e não achei nenhum problema novo. A versão pode sair.`)
+      : say(`I opened ${run.screens.length} screens. I found no new problem, but there are open questions or parts I could not check.`,
+        `Abri ${run.screens.length} telas. Não achei problema novo, mas há dúvidas em aberto ou partes que não consegui conferir.`);
 
-  const option = (v: string, label = v) => `<option value="${v}">${label}</option>`;
-  const day = new Date(run.generatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-  return `<!doctype html>
-<html lang="en">
+  const pages = new Map<string, string>();
+  const languages = (file: string) => {
+    const en = pt ? `<a href="../${file}" lang="en" hreflang="en">English</a>` : `<span aria-current="true">English</span>`;
+    const br = pt ? `<span aria-current="true">Português</span>` : `<a href="pt/${file}" lang="pt-BR" hreflang="pt-BR">Português</a>`;
+    return `<p class="lang">${br} ${en}</p>`;
+  };
+  const document = (file: string, heading: string, body: string, kind: string, extra = "") => {
+    pages.set(file, `<!doctype html>
+<html lang="${pt ? "pt-BR" : "en"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can Harborline 4.3 ship? Alfredo's release check</title>
-<link rel="icon" href="alfredo.png">
-<link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<title>${esc(heading)} · Alfredo</title>
+<link rel="icon" href="${up}alfredo.png">
+<link rel="stylesheet" href="${up}style.css">${extra}
 </head>
-<body>
-<a class="skip" href="#main">Skip to the content</a>
-<header class="top">
-<a class="brand" href="#verdict"><img src="alfredo.png" alt="" width="32" height="32">Alfredo</a>
-<nav aria-label="Sections"><a href="#findings">Findings</a><a href="#coverage">Coverage</a><a href="#robot">The robot</a></nav>
-</header>
-<main id="main">
-<div id="overview">
-<section class="verdict verdict-${value}" id="verdict" aria-labelledby="h-verdict">
-<div class="answer">
-<h1 id="h-verdict">Can 4.3 ship? <strong>${answer}</strong></h1>
-<p class="reason">${reason}</p>
-<p class="context">Harborline is a made-up wholesale system. Alfredo, a test robot, checked it on ${day}.</p>
-<div class="proof"><a href="#robot">The same robot found ${result.found} of ${result.defects.length} planted defects in a blind test</a><span class="squares" aria-hidden="true">${squares}</span></div>
-</div>
-<div class="change">
-<h2>From production to staging</h2>
-<ul class="tally">${tally.map(([k, label, n]) => `<li class="t-${k}"><b>${n}</b> ${label}</li>`).join("")}</ul>
-${worst ? `<h3>Worst of the new ones</h3><ul class="worst">${worst}</ul>` : ""}
-${notes.length ? `<details><summary>What 4.3 was meant to change</summary><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}
-</div>
-</section>
-
-<section id="findings" aria-labelledby="h-findings">
-<h2 id="h-findings">What is broken</h2>
-<form class="filters" aria-label="Filter the findings">
-<label>Environment<select name="env">${option("", "All")}${ENVS.map((e) => option(e)).join("")}</select></label>
-<label>Module<select name="module">${option("", "All")}${modules.map((m) => option(m, sentence(m))).join("")}</select></label>
-<label>Situation<select name="situation">${option("", "All")}${groups.filter((g) => g.items.length).map((g) => option(g.key, g.title)).join("")}</select></label>
-<button type="reset">Clear</button>
-<p role="status" id="shown">${count(run.findings.length, "finding")}</p>
-</form>
-<p class="empty" hidden>Nothing matches these filters. Clear them to see every finding.</p>
-${list}
-</section>
-
-<section id="coverage" aria-labelledby="h-coverage">
-<h2 id="h-coverage">What was checked</h2>
-<p>${run.screens.length} screens in three environments. One square per screen; red has a problem, amber needs a person. Open a module to see each screen.</p>
-<p class="legend"><span><i class="ok"></i> ok</span><span><i class="bad"></i> problem</span><span><i class="maybe"></i> to review</span><span>Rows: production, staging, development</span></p>
-${coverage}
-</section>
-
-<section id="robot" class="robot" aria-labelledby="h-robot">
-<h2 id="h-robot">How good is the robot?</h2>
-<p class="claim">In a blind run it found <strong>${result.found} of ${result.defects.length}</strong> planted defects.</p>
-<p class="squares" role="img" aria-label="${result.found} found, ${result.missed.length} missed">${squares}</p>
-<p>One AI session built Harborline and hid the defects in it. Another session of the same model wrote the robot with the specification and the running system to explore, without seeing the code or the list of defects. It ran several times while being built; the last two full runs gave the same findings, and the last one is kept unchanged.</p>
-<div class="two">
-<div><h3>The ${result.missed.length} it missed</h3><ul class="misses">${misses}</ul></div>
-<div><h3>${count(unplanted.length, "real problem")} nobody planted</h3><ul class="extras">${extras}</ul>
-<p>All four also show up in a build with the planted defects removed. On that build the robot raised no false alarm. It did raise one question about the specification, marked for review.</p>
-<h3>Do not read too much into it</h3>
-<p>The system is fictional and made with AI. Robot and system come from the same model, so they may share blind spots and habits. Planted defects do not show how it would do on a real system. The rule for counting a defect as found was written after the run.</p></div>
-</div>
-</section>
-</div>
-<div id="detail">
-${findings.map(detail).join("\n")}
-</div>
-</main>
-<footer><p>Built from one run of ${count(run.checks.length, "rule check")} and ${run.screens.length} screens, ${(run.durationMs / 1000).toFixed(0)} seconds. Demo data only.</p></footer>
+<body class="${kind}">
+<a class="skip" href="#main">${say("Skip to the content", "Pular para o conteúdo")}</a>
+${body}
 </body>
 </html>
-`;
+`);
+  };
+  /** The menu of every page but the entrance. */
+  const framed = (file: string, current: string, heading: string, body: string, kind: string, extra = "") => {
+    const item = (href: string, label: string, n?: number) =>
+      `<li><a href="${href}"${href === current ? ` aria-current="${file === href ? "page" : "true"}"` : ""}><span>${label}</span>${n === undefined ? "" : ` <span>${n}</span>`}</a></li>`;
+    document(file, heading, `<div class="shell">
+<header class="menu">
+<a class="brand" href="index.html" aria-label="${say("Alfredo, back to the start", "Alfredo, voltar ao começo")}"><img src="${up}alfredo.png" alt="" width="38" height="38">Alfredo</a>
+<nav aria-label="${say("Pages", "Páginas")}"><ul>
+${item("problems.html", say("Problems", "Problemas"), open)}
+${item("screens.html", say("Screens", "Telas"), run.screens.length)}
+${item("robot.html", say("The robot's test", "Teste do robô"))}
+${item("how.html", say("How it works", "Como funciona"))}
+</ul></nav>
+${languages(file)}
+</header>
+${body}
+</div>`, kind, extra);
+  };
+
+  // Entrance.
+  document("index.html", verdict, `<main id="main" class="entry">
+${languages("index.html")}
+<img class="butler" src="${up}alfredo.png" alt="${say("Alfredo, a butler carrying a covered tray", "Alfredo, um mordomo com uma bandeja coberta")}" width="512" height="512">
+<div class="balloon">
+<h1>${say("Excuse me.", "Com licença.")} ${verdict}.</h1>
+<p>${speech}</p>
+</div>
+<nav class="choices" aria-label="${say("Where to go", "Para onde ir")}">
+<a href="problems.html">${say("Show me what broke", "Me mostre o que quebrou")}</a>
+<a href="screens.html">${say("I want to see the screens", "Quero ver as telas")}</a>
+<a href="robot.html">${say("Can I trust you?", "Posso confiar em você?")}</a>
+</nav>
+</main>`, "start");
+
+  // Problems: a list and a detail. Each finding is a page of its own, so it can be shared.
+  const problemFile = (f: Finding) => `problem-${f.id}.html`;
+  const tabOf = (f: Finding): Tab => { const s = situationOf(run, f); return s === "known" || s === "fixed" ? s : "new"; };
+  const meta = (f: Finding) => {
+    const where: Record<Situation, string> = {
+      new: say(`It worked in production and broke in ${version}.`, `Funcionava em produção e quebrou na ${version}.`),
+      known: say(`It is already broken in production, version ${production}.`, `Já está quebrado em produção, versão ${production}.`),
+      fixed: say(`It was broken in production and ${version} fixed it.`, `Estava quebrado em produção e a ${version} corrigiu.`),
+      development: say("It only happens in the development build.", "Só acontece na versão de desenvolvimento."),
+      review: say("A person needs to decide whether this is a defect.", "Uma pessoa precisa decidir se isto é defeito."),
+    };
+    return `${severity(f)}. ${where[situationOf(run, f)]}`;
+  };
+  const row = (f: Finding, selected?: Finding) =>
+    `<li><a class="row" href="${problemFile(f)}"${f === selected ? ` aria-current="page"` : ""}><i class="dot ${esc(f.severity)}" aria-hidden="true"></i><span><span class="what">${esc(title(f))}</span><span class="where">${severity(f)} · ${esc(moduleName(moduleOf.get(lead(f).screen) ?? "home"))}</span></span></a></li>`;
+
+  const detail = (f: Finding, level: "h1" | "h2") => {
+    const e = lead(f);
+    const shot = e.screenshot
+      ? `<a class="shot" href="${up}${esc(e.screenshot)}"><img src="${up}${esc(e.screenshot)}" alt="${esc(say(`The ${screenName(e.screen)} screen as the robot saw it. Open it full size.`, `Tela “${screenName(e.screen)}” como o robô viu. Abra em tamanho real.`))}"></a>`
+      : `<p class="note">${say("There is no screenshot of this one.", "Este não tem captura de tela.")}</p>`;
+    const steps = e.steps.map((raw) => {
+      const told: { words: string; english?: boolean } = pt ? stepPt(raw) : step(raw);
+      return `<li>${told.english ? english(told.words) : esc(told.words)}</li>`;
+    }).join("");
+    const calls = e.steps.map((raw) => step(raw).call).filter((c): c is string => !!c);
+    const other = new Map<string, Evidence>();
+    for (const x of f.evidence) {
+      if (x.screen === e.screen && x.expected === e.expected && x.observed === e.observed) continue;
+      other.set(`${x.screen} ${x.expected} ${x.observed}`, x);
+    }
+    const rule = (pt ? RULES[f.title] : f.title) ?? "";
+    const section = f.spec.replace(/^(\S+) ?(.*)$/, (_, n, name) => `${n}${name ? ` (${(pt && SECTIONS[name]) || name})` : ""}`);
+    return `<article>
+<${level}>${esc(title(f))}</${level}>
+<p class="meta">${meta(f)}</p>
+<dl class="versus"><div><dt>${say("Should show", "Deveria mostrar")}</dt><dd>${value(e.expected)}</dd></div><div class="bad"><dt>${say("Showed", "Mostrou")}</dt><dd>${value(e.observed)}</dd></div></dl>
+${shot}
+<h3>${say("How to repeat it", "Como repetir")}</h3>
+<ol>${steps}</ol>
+<p class="meta">${say("Screen", "Tela")}: ${esc(screenName(e.screen))}. ${say("Seen in", "Visto em")} ${f.environments.map(envName).join(", ")}.</p>
+${other.size ? `<details><summary>${say("Also seen as", "Também apareceu assim")}</summary><ul>${[...other.values()].map((x) => `<li>${esc(screenName(x.screen))} (${envName(x.environment)}): ${say("should show", "deveria mostrar")} ${value(x.expected)}; ${say("showed", "mostrou")} ${value(x.observed)}</li>`).join("")}</ul></details>` : ""}
+<details><summary>${say("Technical call and rule", "Chamada técnica e regra")}</summary>
+<p>${rule ? esc(rule) : english(f.title)}. ${say("Section", "Seção")} ${esc(section)} ${say("of the specification", "da especificação")}.</p>
+${calls.length ? calls.map((c) => `<pre><code>${esc(c)}</code></pre>`).join("") : `<p>${say("Page", "Página")} <code>${esc(e.path)}</code></p>`}
+<p><code>${esc(f.check)}</code> · <code>${f.id}</code></p>
+</details>
+</article>`;
+  };
+
+  const listing = (file: string, tab: Tab, selected: Finding | undefined, direct: boolean) => {
+    const items = of(tab);
+    const extra = tab === "new" ? [...of("review"), ...of("development")] : [];
+    const labels: Record<Tab, string> = {
+      new: say("New", "Novos"),
+      known: say("Already there", "Já existiam"),
+      fixed: say("Fixed", of("fixed").length === 1 ? "Corrigido" : "Corrigidos"),
+    };
+    const status = direct ? "p" : "h1";
+    const empty: Record<Tab, string> = {
+      new: say("No new problems in this run.", "Nenhum problema novo nesta rodada."),
+      known: say("Nothing was already broken in production.", "Nada já estava quebrado em produção."),
+      fixed: say("This version fixed nothing that was broken in production.", "Esta versão não corrigiu nada que estava quebrado em produção."),
+    };
+    const rows = (list: Finding[]) => `<ul class="rows">${list.map((f) => row(f, selected)).join("\n")}</ul>`;
+    const body = `<section class="list" aria-label="${say("List of problems", "Lista de problemas")}">
+<div class="status ${decision}"><${status}>${verdict}</${status}><p>${tally}</p></div>
+<nav class="tabs" aria-label="${say("Which problems", "Quais problemas")}">${TABS.map((t) => `<a href="${t.file}"${t.key === tab ? ` aria-current="${direct ? "true" : "page"}"` : ""}>${labels[t.key]} ${of(t.key).length}</a>`).join("")}</nav>
+${items.length ? rows(items) : `<p class="note">${empty[tab]}</p>`}
+${extra.length ? `<h2 class="extra">${say("For a person to decide, or only in development", "Para uma pessoa decidir, ou só em desenvolvimento")}</h2>${rows(extra)}` : ""}
+</section>
+<main id="main" class="detail" tabindex="-1">
+${direct ? `<p class="back"><a href="${TABS.find((t) => t.key === tab)!.file}">${say("Back to the list", "Voltar para a lista")}</a></p>` : ""}
+${selected ? detail(selected, direct ? "h1" : "h2") : `<p class="note">${empty[tab]}</p>`}
+</main>
+<script>document.querySelector(".row[aria-current]")?.scrollIntoView({block:"nearest"})</script>`;
+    framed(file, "problems.html", direct && selected ? title(selected) : `${say("Problems", "Problemas")}: ${labels[tab]}`, body, direct ? "problems one" : "problems");
+  };
+  for (const t of TABS) listing(t.file, t.key, of(t.key)[0], false);
+  for (const f of findings) listing(problemFile(f), tabOf(f), f, true);
+
+  // Screens: one square per screen, grouped by module. Red is a problem in the version under test.
+  const onScreen = (id: string) => findings.filter((f) => f.evidence.some((e) => e.environment === "staging" && e.screen === id));
+  const flagged = run.screens.filter((s) => onScreen(s.id).length);
+  const unsure = (s: Run["screens"][number]) => {
+    const status = s.results.staging?.status;
+    return !status ? say("not opened", "não foi aberta") : status === "passed" || status === "flaky" ? "" : say("needs a person to look", "precisa de alguém olhar");
+  };
+  const modules = [...new Set(run.screens.map((s) => s.module))];
+  const rooms = modules.map((module) => {
+    const screens = run.screens.filter((s) => s.module === module);
+    const bad = screens.filter((s) => onScreen(s.id).length).length;
+    const squares = screens.map((s) => {
+      const name = screenName(s.id);
+      const n = onScreen(s.id).length;
+      if (n) return `<li><a class="sq bad" href="#s-${s.id}" title="${esc(name)}" aria-label="${esc(`${name}: ${count(n, ["problem", "problems"], ["problema", "problemas"])}`)}">!</a></li>`;
+      const doubt = unsure(s);
+      return `<li class="sq${doubt ? " maybe" : ""}" title="${esc(name)}">${doubt ? `<span aria-hidden="true">?</span>` : ""}<span class="sr">${esc(name)}: ${doubt || say("no problem", "sem problema")}</span></li>`;
+    }).join("");
+    const columns = Math.min(5, Math.max(3, Math.ceil(screens.length / 3)));
+    return `<section class="room" style="--columns:${columns}"><h2>${esc(moduleName(module))}</h2><p>${bad ? count(bad, ["with a problem", "with a problem"], ["com problema", "com problema"]) : say("all fine", "tudo certo")}</p><ul>${squares}</ul></section>`;
+  }).join("\n");
+  const panels = flagged.map((s, i) => {
+    const [first, ...rest] = onScreen(s.id);
+    const e = first!.evidence.find((x) => x.environment === "staging" && x.screen === s.id)!;
+    return `<section class="panel${i === 0 ? " first" : ""}" id="s-${s.id}" tabindex="-1">
+<p class="meta">${esc(moduleName(s.module))} · ${esc(screenName(s.id))}</p>
+<h2>${esc(title(first!))}</h2>
+${e.screenshot ? `<img src="${up}${esc(e.screenshot)}" alt="${esc(say(`The ${screenName(s.id)} screen`, `Tela “${screenName(s.id)}”`))}" loading="lazy">` : ""}
+<dl><dt>${say("Should show", "Deveria mostrar")}</dt><dd>${value(e.expected)}</dd><dt>${say("Showed", "Mostrou")}</dt><dd class="bad">${value(e.observed)}</dd></dl>
+<p><a class="button" href="${problemFile(first!)}">${say("See how to repeat it", "Ver como repetir")}</a></p>
+${rest.length ? `<h3>${say("Also on this screen", "Também nesta tela")}</h3><ul>${rest.map((f) => `<li><a href="${problemFile(f)}">${esc(title(f))}</a></li>`).join("")}</ul>` : ""}
+<p class="back"><a href="#plan">${say("Back to the screens", "Voltar para as telas")}</a></p>
+</section>`;
+  }).join("\n");
+  // Outline the square whose summary is showing, without any script.
+  const selectedCss = flagged.map((s, i) => `body:has(#s-${s.id}:target) a[href="#s-${s.id}"]${i === 0 ? `,body:not(:has(.panel:target)) a[href="#s-${s.id}"]` : ""}`).join(",");
+  framed("screens.html", "screens.html", say("Screens", "Telas"), `<main id="main" class="plan" tabindex="-1">
+<div class="plan-head" id="plan"><img src="${up}alfredo.png" alt="" width="46" height="46"><div><h1>${verdict}</h1>
+<p>${flagged.length
+    ? say("Each square is a screen of the system. Choose a red one.", "Cada quadrado é uma tela do sistema. Clique numa vermelha.")
+    : say("Each square is a screen of the system. None has a problem in this run.", "Cada quadrado é uma tela do sistema. Nenhuma tem problema nesta rodada.")}</p></div></div>
+<p class="legend"><span><i class="sq"></i> ${say("no problem", "sem problema")}</span><span><i class="sq bad">!</i> ${say("has a problem", "com problema")}</span>${run.screens.some((s) => !onScreen(s.id).length && unsure(s)) ? `<span><i class="sq maybe">?</i> ${say("to check", "a conferir")}</span>` : ""}</p>
+<div class="rooms">${rooms}</div>
+</main>
+<aside class="side" aria-label="${say("Summary of the chosen screen", "Resumo da tela escolhida")}">${panels || `<p class="note">${say("No screen has a problem.", "Nenhuma tela com problema.")}</p>`}</aside>`,
+    "screens", selectedCss ? `\n<style>${selectedCss}{outline:3px solid #1f3d6e;outline-offset:2px}</style>` : "");
+
+  // The robot's test: the numbers come from scoring the blind run, whatever run the rest shows.
+  const result = score(blind.findings, loadKey(), loadCriterion(), loadClean());
+  const shown = new Set(run.findings.map((f) => f.id));
+  const linked = (id: string | undefined, text: string) => (id ? `<a href="problem-${id}.html">${text}</a>` : text);
+  const misses = result.defects.filter((d) => !d.found).map(({ defect }) =>
+    `<li><h3>${esc(pt ? MISSED_PT[defect.id] ?? "" : defect.description) || english(defect.description)}</h3><p>${esc(MISS_REASONS[defect.id]?.[pt ? 1 : 0] ?? say("Not analysed.", "Não analisado."))}</p></li>`).join("\n");
+  const unplanted = result.unplanted.filter((p) => p.findings.length);
+  const extras = unplanted.map((p) => {
+    const known = pt ? PROBLEMS_NOBODY_PLANTED[p.id] : p.title;
+    return `<li>${linked(p.findings.find((x) => shown.has(x)), known ? esc(known) : english(p.title))}</li>`;
+  }).join("\n");
+  const doubts = blind.findings.filter((f) => result.needsReview.includes(f.id))
+    .map((f) => `<li>${linked(shown.has(f.id) ? f.id : undefined, esc(title(f)))}</li>`).join("");
+  const missed = result.missed.length;
+  const clean = result.unexplained.length
+    ? say(`${count(result.unexplained.length, ["finding", "findings"], ["", ""])} could not be explained and may be a false alarm.`,
+      `${count(result.unexplained.length, ["", ""], ["achado não foi explicado e pode ser alarme falso", "achados não foram explicados e podem ser alarmes falsos"])}.`)
+    : say(`On a build with the planted defects removed, the robot raised no false alarm, but it did raise a question about the specification, below.`,
+      `Numa versão sem os defeitos plantados, o robô não deu alarme falso, mas levantou uma dúvida sobre a especificação, logo abaixo.`);
+  framed("robot.html", "robot.html", say("Can I trust you?", "Posso confiar em você?"), `<main id="main" class="text" tabindex="-1">
+<h1>${say("Can I trust you?", "Posso confiar em você?")}</h1>
+<p class="lead">${say(`Up to a point. In a blind test I found ${result.found} of the ${result.defects.length} defects planted in Harborline.`,
+    `Até certo ponto. Num teste às cegas, achei ${result.found} dos ${result.defects.length} defeitos plantados no Harborline.`)}</p>
+<p>${say("One AI session built Harborline and hid the defects in it. Another session of the same model wrote the robot with the specification and the running system to explore, without seeing the code or the list of defects. It ran several times while being built; the last two full runs gave the same findings, and the last one is kept unchanged.",
+    "Uma sessão de IA construiu o Harborline e escondeu os defeitos. Outra sessão do mesmo modelo escreveu o robô com a especificação e o sistema no ar para explorar, sem ver o código nem a lista de defeitos. Ele rodou várias vezes enquanto era construído; as duas últimas rodadas completas deram os mesmos achados, e a última está guardada sem alteração.")}</p>
+<h2>${say(`${missed === 1 ? "The one that got away" : `The ${missed} that got away`}`, missed === 1 ? "O que escapou" : `Os ${missed} que escaparam`)}</h2>
+<ul class="misses">${misses}</ul>
+<h2>${count(unplanted.length, ["problem nobody planted", "problems nobody planted"], ["problema que ninguém plantou", "problemas que ninguém plantou"])}</h2>
+<p>${say("These also show up on the build without the planted defects.", "Eles também aparecem na versão sem os defeitos plantados.")} ${clean}</p>
+<ul>${extras}</ul>
+${doubts ? `<h2>${say("The doubt about the specification", "A dúvida sobre a especificação")}</h2>
+<p>${say("Here I did not decide. A person has to.", "Aqui eu não decidi. Precisa de uma pessoa.")}</p><ul>${doubts}</ul>` : ""}
+<h2>${say("What this does not prove", "O que isso não prova")}</h2>
+<ul>
+<li>${say("The system is fictional and made with AI.", "O sistema é fictício e foi feito com IA.")}</li>
+<li>${say("Robot and system come from the same model, so they may share blind spots and habits.", "Robô e sistema vêm do mesmo modelo, então podem ter os mesmos pontos cegos e manias.")}</li>
+<li>${say("Planted defects do not show how it would do on a real system.", "Defeitos plantados não mostram como ele iria num sistema de verdade.")}</li>
+<li>${say("The rule for counting a defect as found was written after the run.", "A regra para contar um defeito como achado foi escrita depois da rodada.")}</li>
+</ul>
+</main>`, "reading");
+
+  const day = new Date(run.generatedAt).toLocaleDateString(pt ? "pt-BR" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  framed("how.html", "how.html", say("How it works", "Como funciona"), `<main id="main" class="text" tabindex="-1">
+<h1>${say("How it works", "Como funciona")}</h1>
+<p>${say(`I am a test robot. Before a release I open every screen, redo the sums and try the rules of the specification, in production, staging and development. Then I compare what each one did, to tell what the new version broke from what was already broken.`,
+    `Sou um robô de teste. Antes de uma versão sair, abro todas as telas, refaço as contas e testo as regras da especificação, em produção, homologação e desenvolvimento. Depois comparo o que cada uma fez, para separar o que a versão nova quebrou do que já estava quebrado.`)}</p>
+<p>${say(`These pages come from one run on ${day}: ${run.screens.length} screens and ${count(run.checks.length, ["check", "checks"], ["", ""])}, in ${Math.round(run.durationMs / 1000)} seconds. Harborline, the wholesale system tested, is made up.`,
+    `Estas páginas vêm de uma rodada de ${day}: ${run.screens.length} telas e ${count(run.checks.length, ["", ""], ["verificação", "verificações"])}, em ${Math.round(run.durationMs / 1000)} segundos. O Harborline, o sistema de atacado testado, é inventado. Ele é em inglês, por isso as capturas de tela aparecem em inglês.`)}</p>
+<h2>${say("A defect, or my own mistake?", "É defeito ou erro meu?")}</h2>
+<p>${say("When a rule fails, I try it a second time. Then:", "Quando uma regra falha, tento de novo. Aí:")}</p>
+<ul>
+<li>${say("It failed both times: it is a defect.", "Falhou nas duas vezes: é defeito.")}</li>
+<li>${say("It failed once and then passed: unstable.", "Falhou uma vez e depois passou: instável.")}</li>
+<li>${say("The data does not allow a decision, or the system refused one of my steps: a person decides.", "Os dados não permitem decidir, ou o sistema recusou um dos meus passos: uma pessoa decide.")}</li>
+<li>${say("Something broke on my side: it is marked as the robot's error and does not count against the version.", "Algo quebrou do meu lado: fica marcado como erro do robô e não conta contra a versão.")}</li>
+</ul>
+<h2>${say("The code", "O código")}</h2>
+<p><a href="${REPOSITORY}">${say("Alfredo on GitHub", "Alfredo no GitHub")}</a></p>
+</main>`, "reading");
+
+  return pages;
 }
 
 function main(): void {
@@ -272,9 +402,9 @@ function main(): void {
   const here = "scripts/panel";
 
   rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-  writeFileSync(path.join(out, "index.html"), buildPage(run, read(blindFile)));
-  for (const file of ["style.css", "app.js"]) copyFileSync(path.join(here, file), path.join(out, file));
+  mkdirSync(path.join(out, "pt"), { recursive: true });
+  for (const [file, html] of buildSite(run, read(blindFile))) writeFileSync(path.join(out, file), html);
+  copyFileSync(path.join(here, "style.css"), path.join(out, "style.css"));
   cpSync(path.join(here, "fonts"), path.join(out, "fonts"), { recursive: true });
   copyFileSync("docs/assets/alfredo-icon.png", path.join(out, "alfredo.png"));
   for (const shot of new Set(run.findings.flatMap((f) => f.evidence.map((e) => e.screenshot).filter((s): s is string => !!s)))) {
