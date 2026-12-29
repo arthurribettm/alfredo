@@ -35,6 +35,8 @@ The classifier uses the stage and evidence recorded by each check. A failed asse
 | Current classifier | 25/30 (83.3%) | 0/13 | 13/13 |
 | Legacy keyword rule | 20/30 (66.7%) | 5/13 | 8/13 |
 
+The keyword rule had no `needs-review` state, so it could not match the three cases with that label. The hidden-defect column is the fairer comparison.
+
 Expected labels were decided from each fixture's behavior before running the classifier (covering slow pages, removed buttons, error text containing "timeout", accepted 404 routes, console errors, flaky retries, invalid selectors, and closed/crashed browser tabs). The five remaining mismatches in the current classifier stay visible rather than tuned away: four missing-element/blank-screen timeouts route conservatively to `needs-review` (three defects and one stale selector), and one connection-refused navigation is promoted from `needs-review` to `defect` because the failed navigation also trips the network listener. CI runs `npm run eval` and fails if any baseline-passing case regresses or any hidden defect appears.
 
 **Limit:** these 30 cases are synthetic fixtures built inside this repository; they catch regressions in the classification logic, not proof of accuracy on real production systems.
