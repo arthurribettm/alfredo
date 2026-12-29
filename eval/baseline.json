@@ -1,0 +1,31 @@
+{
+  "description": "Regression baseline for CI: every case listed here currently matches its expected label, and hidden defects (expected defect classified as robot-error) must stay at 0.",
+  "maxHiddenDefects": 0,
+  "passingCases": [
+    "healthy-screen",
+    "slow-page-within-timeout",
+    "accepted-404-spa-route",
+    "ignored-console-error",
+    "ignored-failed-request",
+    "fails-first-passes-second-render",
+    "transient-500-then-200",
+    "transient-console-error-then-clean",
+    "http-500-server-error",
+    "unaccepted-http-404",
+    "wrong-text-content",
+    "text-contains-timeout-word",
+    "duplicate-product-images",
+    "wrong-element-count",
+    "console-error-on-page",
+    "console-error-with-syntax-keyword",
+    "failed-api-request",
+    "wrong-redirect-url",
+    "disconnected-browser",
+    "closed-page-during-run",
+    "crashed-page-tab",
+    "invalid-selector-syntax",
+    "invalid-step-configuration",
+    "slow-page-exceeds-timeout",
+    "overlay-blocks-click"
+  ]
+}
