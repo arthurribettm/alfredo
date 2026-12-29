@@ -53,6 +53,17 @@ test("summarize counts passes, failures, flakes and pass rate", () => {
   assert.equal(s.passRate, 66.7);
 });
 
+test("needs-review failures remain visible in summary and dashboard", () => {
+  const pending = result({ status: "needs-review", checks: [{ name: "step", status: "fail", message: "Timeout" }] });
+  const r = run("review", [pending]);
+  assert.equal(r.summary.failed, 1);
+  assert.equal(r.summary.needsReview, 1);
+  const html = renderRunPage({ run: r, history: [r], assetBase: "", runsBase: "", homeHref: "", isLatest: true });
+  assert.match(html, /NEEDS REVIEW/);
+  assert.match(html, /Timeout/);
+  assert.doesNotMatch(html, /All screens passing/);
+});
+
 test("esc and fmtDuration", () => {
   assert.equal(esc(`<a href="x">&</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;");
   assert.equal(fmtDuration(450), "450 ms");

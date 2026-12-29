@@ -4,7 +4,7 @@
 
 ![CI](https://github.com/arthurribettm/alfredo/actions/workflows/alfredo.yml/badge.svg) ![MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-A Playwright and TypeScript test robot that tells a product defect apart from its own failure.
+A Playwright and TypeScript test robot that reports product checks, robot errors, and cases needing review.
 
 It opens each screen, repeats the ones that fail, saves a screenshot as evidence, and publishes a dashboard. I wrote this public version from scratch, against practice sites, to show the ideas behind the robot I built and run at work.
 
@@ -21,7 +21,12 @@ It opens each screen, repeats the ones that fail, saves a screenshot as evidence
 | Passed | Not needed | Passed |
 | Failed | Passed | Unstable: it passed on the retry, and stays flagged |
 | Failed | Failed, the screen is wrong | Product defect, with a screenshot |
-| Robot stopped | Robot stopped | Robot failure, counted separately from the product |
+| Ambiguous failure | Failed again | Needs review, with evidence |
+| Robot failure | Robot failure | Robot failure, counted separately from the product |
+
+The classifier uses the stage and evidence recorded by each check. A failed assertion or an unaccepted HTTP error is a defect; timeouts, navigation errors, missing controls, and unexpected exceptions need review because the cause may be the product or the automation. An explicitly accepted HTTP error also needs review, even if the page renders; this classification is a starting point, not a diagnosis.
+
+Playwright is used as a library so the runner can control browser sessions and reuse login state while keeping the screen catalog, retries, evidence, and reports in its own workflow. This also lets the same runner test multiple environments without requiring a separate Playwright test for every screen.
 
 Each defect opens to the failed check beside its screenshot:
 
@@ -50,7 +55,7 @@ Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full
 
 ## The production version
 
-I built Alfredo at work to handle regression checks for a business application. A full run covers more than 100 screens in about 90 minutes, across three environments. The codebase has about 11,000 lines of TypeScript, 34 test files, and five custom reporters.
+I built Alfredo at work to handle regression checks for a business application. A full run covers more than 400 screens across three environments.
 
 It runs on Windows Task Scheduler on weekdays. Operators can run one module, several modules, a list of screens, or the full suite. Each failed screen is retried once. Reproduced application failures become product defects; robot failures get their own status and do not count against the product. "Not run" is separate from "failed."
 

@@ -17,6 +17,7 @@ const pages: Record<string, { status?: number; html: string }> = {
   "/dup": { html: `<h1 id="title">Hello</h1><img src="/a.png"><img src="/a.png">` },
   "/console": { html: `<h1 id="title">Hello</h1><script>console.error("boom from the page")</script>` },
   "/broken-request": { html: `<h1 id="title">Hello</h1><script>fetch("/api/missing")</script>` },
+  "/404-page": { status: 404, html: "<h1>not found</h1>" },
   "/missing": { status: 500, html: "<h1>oops</h1>" },
   "/never-loads": { html: `<p>blank</p>` },
   "/login": { html: `<input id="u"><button id="in" onclick="document.cookie='s=1';location='/private'">in</button>` },
@@ -72,7 +73,9 @@ function setup(screen: Record<string, unknown>, extra: Record<string, unknown> =
 
 test("failure classification separates product defects from robot timeouts", () => {
   assert.equal(classifyFailure([{ name: "element: title", status: "fail", message: "expected text \"A\", found \"B\"" }]), "defect");
-  assert.equal(classifyFailure([{ name: "loaded: #title", status: "fail", message: "Timeout 2500ms exceeded" }]), "robot-error");
+  assert.equal(classifyFailure([{ name: "loaded: #title", status: "fail", message: "Timeout 2500ms exceeded" }]), "needs-review");
+  assert.equal(classifyFailure([{ name: "element: selector", status: "fail", message: "expected text timeout" }]), "defect");
+  assert.equal(classifyFailure([{ name: "step: click #gone", status: "fail", message: "Timeout" }]), "needs-review");
 });
 
 test("a healthy screen passes and takes no screenshot", async () => {
@@ -134,16 +137,39 @@ test("an HTTP error on navigation fails the screen", async () => {
   assert.match(r.checks[0]!.message!, /HTTP 500/);
 });
 
-test("acceptStatus allows SPA-style 404 deep links", async () => {
+test("an unaccepted 404 is a defect", async () => {
+  const { ctx, env, screen } = setup({ path: "/404-page", waitFor: "h1" }, { settings: { timeoutMs: 500 } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "defect");
+  assert.equal(r.checks[0]!.status, "fail");
+  assert.match(r.checks[0]!.message!, /HTTP 404/);
+});
+
+test("404 is not reported as a successful page even when accepted", async () => {
+  const { ctx, env, screen } = setup({ path: "/404-page", waitFor: "h1" }, { settings: { timeoutMs: 500, acceptStatus: [404] } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "needs-review");
+  assert.equal(r.checks[0]!.status, "fail");
+  assert.match(r.checks[0]!.message!, /HTTP 404/);
+});
+
+test("a missing button remains visible for review", async () => {
+  const { ctx, env, screen } = setup({ path: "/ok", steps: [{ action: "click", selector: "#gone" }] }, { settings: { timeoutMs: 500 } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "needs-review");
+});
+
+test("an accepted HTTP error still needs review", async () => {
   const { ctx, env, screen } = setup({ path: "/missing", waitFor: "h1" }, { settings: { timeoutMs: 2500, retries: 0, acceptStatus: [500] } });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "passed", JSON.stringify(r.checks));
+  assert.equal(r.status, "needs-review", JSON.stringify(r.checks));
+  assert.equal(r.checks[0]!.status, "fail");
 });
 
 test("a screen that never shows its wait-for selector fails", async () => {
   const { ctx, env, screen } = setup({ path: "/never-loads" });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "robot-error");
+  assert.equal(r.status, "needs-review");
   assert.ok(r.checks.some((c) => c.name.startsWith("loaded:") && c.status === "fail"));
 });
 

@@ -7,10 +7,11 @@ export function summarize(results: ScreenResult[]): RunSummary {
   return {
     total: results.length,
     passed,
-    failed: results.filter((r) => r.status === "defect" || r.status === "robot-error" || r.status === "fail").length,
+    failed: results.filter((r) => r.status === "defect" || r.status === "robot-error" || r.status === "needs-review" || r.status === "fail").length,
     flaky: results.filter((r) => r.status === "flaky" || r.flaky).length,
     defect: results.filter((r) => r.status === "defect").length,
     robotError: results.filter((r) => r.status === "robot-error").length,
+    needsReview: results.filter((r) => r.status === "needs-review").length,
     notRun: results.filter((r) => r.status === "not-run").length,
     checks: checks.length,
     checksPassed,
@@ -21,7 +22,7 @@ export function summarize(results: ScreenResult[]): RunSummary {
 
 export function formatSummary(run: { summary: RunSummary }): string {
   const s = run.summary;
-  return `${s.passed}/${s.total} passed (${s.passRate}%), ${s.flaky} flaky, ${s.defect} defect(s), ${s.robotError} robot error(s), ${s.notRun} not run`;
+  return `${s.passed}/${s.total} passed (${s.passRate}%), ${s.flaky} flaky, ${s.defect} defect(s), ${s.robotError} robot error(s), ${s.needsReview ?? 0} need review, ${s.notRun} not run`;
 }
 
 export async function sendSummary(run: RunResult): Promise<void> {
