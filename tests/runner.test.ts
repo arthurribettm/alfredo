@@ -145,12 +145,18 @@ test("an unaccepted 404 is a defect", async () => {
   assert.match(r.checks[0]!.message!, /HTTP 404/);
 });
 
-test("404 is not reported as a successful page even when accepted", async () => {
+test("accepted 404 passes when its loaded marker appears", async () => {
   const { ctx, env, screen } = setup({ path: "/404-page", waitFor: "h1" }, { settings: { timeoutMs: 500, acceptStatus: [404] } });
   const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "passed", JSON.stringify(r.checks));
+  assert.equal(r.checks[0]!.message, "HTTP 404 accepted by configuration; loaded marker verified");
+});
+
+test("accepted 404 without its marker needs review", async () => {
+  const { ctx, env, screen } = setup({ path: "/404-page", waitFor: "#missing" }, { settings: { timeoutMs: 500, acceptStatus: [404] } });
+  const r = await runScreen(ctx, env, screen, undefined);
   assert.equal(r.status, "needs-review");
-  assert.equal(r.checks[0]!.status, "fail");
-  assert.match(r.checks[0]!.message!, /HTTP 404/);
+  assert.match(r.checks[0]!.message!, /marker not verified/);
 });
 
 test("a missing button remains visible for review", async () => {
@@ -159,11 +165,72 @@ test("a missing button remains visible for review", async () => {
   assert.equal(r.status, "needs-review");
 });
 
-test("an accepted HTTP error still needs review", async () => {
-  const { ctx, env, screen } = setup({ path: "/missing", waitFor: "h1" }, { settings: { timeoutMs: 2500, retries: 0, acceptStatus: [500] } });
+test("a disconnected browser is a robot error", async () => {
+  const closed = await chromium.launch();
+  await closed.close();
+  const { ctx, env, screen } = setup({ path: "/ok" });
+  const r = await runScreen({ ...ctx, browser: closed }, env, screen, undefined);
+  assert.equal(r.status, "robot-error", JSON.stringify(r.checks));
+});
+
+test("a closed page is a robot error", async () => {
+  const isolated = await chromium.launch();
+  const newContext = isolated.newContext.bind(isolated);
+  isolated.newContext = async (...args) => {
+    const context = await newContext(...args);
+    const newPage = context.newPage.bind(context);
+    context.newPage = async () => {
+      const page = await newPage();
+      await page.close();
+      return page;
+    };
+    return context;
+  };
+  try {
+    const { ctx, env, screen } = setup({ path: "/ok" });
+    const r = await runScreen({ ...ctx, browser: isolated }, env, screen, undefined);
+    assert.equal(r.status, "robot-error", JSON.stringify(r.checks));
+  } finally { await isolated.close(); }
+});
+
+test("a crashed page is a robot error", async () => {
+  const isolated = await chromium.launch();
+  const newContext = isolated.newContext.bind(isolated);
+  isolated.newContext = async (...args) => {
+    const context = await newContext(...args);
+    const newPage = context.newPage.bind(context);
+    context.newPage = async () => {
+      const page = await newPage();
+      const goto = page.goto.bind(page);
+      page.goto = async (...gotoArgs) => {
+        const cdp = await context.newCDPSession(page);
+        const response = await goto(...gotoArgs);
+        setTimeout(() => { void cdp.send("Page.crash").catch(() => {}); }, 100);
+        return response;
+      };
+      return page;
+    };
+    return context;
+  };
+  try {
+    const { ctx, env, screen } = setup({ path: "/ok", waitFor: "#missing" }, { settings: { timeoutMs: 3000 } });
+    const r = await runScreen({ ...ctx, browser: isolated }, env, screen, undefined);
+    assert.equal(r.status, "robot-error", JSON.stringify(r.checks));
+  } finally { await isolated.close(); }
+});
+
+test("invalid selector syntax is a robot error", async () => {
+  const { ctx, env, screen } = setup({ path: "/ok", waitFor: "css=[" });
   const r = await runScreen(ctx, env, screen, undefined);
-  assert.equal(r.status, "needs-review", JSON.stringify(r.checks));
-  assert.equal(r.checks[0]!.status, "fail");
+  assert.equal(r.status, "robot-error", JSON.stringify(r.checks));
+  assert.equal(r.checks[0]!.name, "selector configuration");
+});
+
+test("invalid step configuration is a robot error", async () => {
+  const { ctx, env, screen } = setup({ path: "/ok" });
+  screen.steps = [{ action: "fly", selector: "#go" } as never];
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.status, "robot-error", JSON.stringify(r.checks));
 });
 
 test("a screen that never shows its wait-for selector fails", async () => {

@@ -59,7 +59,8 @@ test("needs-review failures remain visible in summary and dashboard", () => {
   assert.equal(r.summary.failed, 1);
   assert.equal(r.summary.needsReview, 1);
   const html = renderRunPage({ run: r, history: [r], assetBase: "", runsBase: "", homeHref: "", isLatest: true });
-  assert.match(html, /NEEDS REVIEW/);
+  assert.match(html, /class="pill review">NEEDS REVIEW/);
+  assert.match(html, /aria-label="Status legend"/);
   assert.match(html, /Timeout/);
   assert.doesNotMatch(html, /All screens passing/);
 });
