@@ -92,7 +92,7 @@ export const SettingsSchema = z
      */
     acceptStatus: z.array(z.number().int()).default([]),
   })
-  .default({});
+  .prefault({});
 
 export const CatalogSchema = z.object({
   project: z.string().default("Alfredo"),
