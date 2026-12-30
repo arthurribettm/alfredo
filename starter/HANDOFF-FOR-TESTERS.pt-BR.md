@@ -29,7 +29,7 @@ Ele só confere o que está escrito na lista. Resultado verde não quer dizer qu
    No Windows, se o PowerShell recusar, escreva `npm.cmd` e `npx.cmd`.
 4. Copie o `.env.example` para `.env`.
 5. Experimente no exemplo, para ver funcionando antes de mexer no sistema de verdade. Num terminal: `npm run example`. Em outro: `npm run all`. Devem aparecer 2 aprovadas (`2/2 passed`).
-6. Abra o `screens.config.json` ao lado do exemplo e ache de onde vem "3 orders listed". Troque o 3 por 4, rode `npm run screen -- order-list`, leia a falha e volte como estava.
+6. Abra o `screens.config.json` ao lado do exemplo e ache de onde vem "3 orders listed". Na mesma linha, troque `"count": 3` por `"count": 4` (o texto da descrição não muda o teste), rode `npm run screen -- order-list`, leia a falha e volte como estava.
 
 ## Gravar um teste manual e virar script
 

@@ -29,7 +29,7 @@ It only checks what is written in the list. A green result does not mean the scr
    On Windows, if PowerShell refuses, write `npm.cmd` and `npx.cmd`.
 4. Copy `.env.example` to `.env`.
 5. Try it on the example, to see it working before touching the real system. In one terminal: `npm run example`. In another: `npm run all`. You should see 2 passed.
-6. Open `screens.config.json` next to the example and find where "3 orders listed" comes from. Change the 3 to 4, run `npm run screen -- order-list`, read the failure, change it back.
+6. Open `screens.config.json` next to the example and find where "3 orders listed" comes from. On the same line, change `"count": 3` to `"count": 4` (the description text does not change the test), run `npm run screen -- order-list`, read the failure, change it back.
 
 ## Record a manual test and turn it into a script
 
