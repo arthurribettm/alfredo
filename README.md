@@ -42,47 +42,7 @@ The blind run is kept unchanged in [`results-blind/`](results-blind/README.md). 
 | Ambiguous failure | Failed again | Needs review, with evidence |
 | Robot failure | Robot failure | Robot failure, counted separately from the product |
 
-The classifier uses the stage and evidence recorded by each check. A failed assertion or an unaccepted HTTP error is a defect; timeouts, navigation errors, missing controls, and unexpected exceptions need review because the cause may be the product or the automation. A closed or crashed browser or page, invalid selector, or invalid step configuration is a robot error. An explicitly accepted HTTP error passes only when the loaded marker appears; otherwise it needs review. This classification is a starting point, not a diagnosis.
-
-### Evaluation
-
-`npm run eval` runs 30 end-to-end cases (`eval/cases.json`) through `runScreen` against a local HTTP server and compares the current classifier with the earlier keyword-matching rule:
-
-| Classifier | Overall accuracy | Hidden defects (`defect` -> `robot-error`) | Defects kept visible (`defect` or `needs-review`) |
-|---|---:|---:|---:|
-| Current classifier | 25/30 (83.3%) | 0/13 | 13/13 |
-| Legacy keyword rule | 20/30 (66.7%) | 5/13 | 8/13 |
-
-The keyword rule had no `needs-review` state, so it could not match the three cases with that label. The hidden-defect column is the fairer comparison.
-
-Expected labels were decided from each fixture's behavior before running the classifier (covering slow pages, removed buttons, error text containing "timeout", accepted 404 routes, console errors, flaky retries, invalid selectors, and closed/crashed browser tabs). The five remaining mismatches in the current classifier stay visible rather than tuned away: four missing-element/blank-screen timeouts route conservatively to `needs-review` (three defects and one stale selector), and one connection-refused navigation is promoted from `needs-review` to `defect` because the failed navigation also trips the network listener. CI runs `npm run eval` and fails if any baseline-passing case regresses or any hidden defect appears.
-
-**Limit:** these 30 cases are synthetic fixtures built inside this repository; they catch regressions in the classification logic, not proof of accuracy on real production systems.
-
-Playwright is used as a library so the runner can control browser sessions and reuse login state while keeping the screen catalog, retries, evidence, and reports in its own workflow. This also lets the same runner test multiple environments without requiring a separate Playwright test for every screen.
-
-Each defect opens to the failed check beside its screenshot:
-
-![Detail of a failed product list: every product shows the same photo](docs/assets/failure-detail.png)
-
-## The smaller robot, for public sites
-
-The first version of the robot checks a catalog of screens on SauceDemo and the-internet.herokuapp.com. **The red results are deliberate:** SauceDemo plants defects in its `problem_user` account.
-
-```bash
-npm run robot
-npm run dashboard:shop
-```
-
-Open `site/index.html`. Run a module, several modules, or selected screens:
-
-```bash
-npm run robot -- --module shopping
-npm run robot -- --module shopping,checkout
-npm run robot -- --screen login-page,cart
-```
-
-Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full run is the default. Each run updates `results/YYYY-MM-DD.csv`; `npm run report:pdf` builds the dashboard and saves `reports/dashboard.pdf`. Set `ALFREDO_WEBHOOK_URL` to send the run summary as JSON. Without it, the summary is printed to the console.
+The rule for each case, and how the classifier did on 30 made-up failures: [how it works](docs/how-it-works.md). There you also find the smaller robot, which tests public practice sites.
 
 ## Harborline, the test target
 
@@ -90,22 +50,8 @@ A fictional wholesale ERP, made to be tested: `npm run erp` opens it on its own.
 
 ![Harborline dashboard](docs/assets/harborline/dashboard.png)
 
-## The production version
+## Where it comes from
 
-I built Alfredo at work to handle regression checks for a business application. A full run covers more than 400 screens across three environments.
+At work I built a private robot that covers more than 400 screens in three environments. This one was made from scratch to show the same ideas, with no company code, data or screens.
 
-It runs on Windows Task Scheduler on weekdays. Operators can run one module, several modules, a list of screens, or the full suite. Each failed screen is retried once. Reproduced application failures become product defects; robot failures get their own status and do not count against the product. "Not run" is separate from "failed."
-
-Every defect has screenshot evidence. Each run produces an HTML report, a PDF, a team spreadsheet updated by matching column headers, and a chat summary. Re-running on the same day updates the same spreadsheet. The internal site and PDF use seasonal themes. Credentials stay in the operating system credential vault and never appear in logs. Releases are packaged from an explicit file list.
-
-## Why I built this
-
-I wanted a repeatable way to check screens people use every day and to give the team clear evidence when something broke. This public repo lets me explain the approach with code that anyone can run against practice sites.
-
-## Limitations
-
-This is a small reference project, not the production system. Its catalog covers a handful of public demo pages, and its reports and exports are intentionally simpler. Use test accounts, review screenshots before sharing them, and adapt the checks to a site you are allowed to automate.
-
-## Guide
-
-The [guide](guide/README.md) explains how to map screens, write checks, schedule runs, and read the dashboard.
+It is a reference project, not a product to install and forget. To try it on your own system, start with the [guide](guide/README.md), use test accounts, and only automate what you are allowed to.
