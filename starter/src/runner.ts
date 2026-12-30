@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright";
@@ -56,6 +57,23 @@ export async function runStep(page: Page, step: Step, env: Environment, timeout:
       return locator.press(value, { timeout });
     case "check":
       return locator.check({ timeout });
+    case "expect": {
+      const wanted = value ? page.locator(step.selector).filter({ hasText: value }) : page.locator(step.selector);
+      try {
+        await wanted.first().waitFor({ state: "visible", timeout });
+      } catch {
+        const got = await page.locator(step.selector).allInnerTexts().catch(() => []);
+        throw new Error(`expected ${value ? `"${value}" in ` : ""}${step.selector}, got ${got.length ? `"${got.join(" | ").slice(0, 120)}"` : "nothing"}`);
+      }
+      return;
+    }
+    case "expectNone":
+      try {
+        await locator.waitFor({ state: "hidden", timeout });
+      } catch {
+        throw new Error(`expected no ${step.selector}, it is still there`);
+      }
+      return;
   }
 }
 
@@ -82,6 +100,41 @@ export async function loginOnce(
 }
 
 type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+const locks = new Map<string, Promise<unknown>>();
+
+/** Runs `work` after every earlier holder of the same lock name has finished. */
+export function withLock<T>(name: string | undefined, work: () => Promise<T>): Promise<T> {
+  if (!name) return work();
+  const next = (locks.get(name) ?? Promise.resolve()).then(work);
+  locks.set(name, next.catch(() => {}));
+  return next;
+}
+
+/**
+ * Removes the record a flow created. Does nothing when there is no record with this mark.
+ * shortcut: a record that takes more than 3 s to be listed is taken as absent, and a killed process skips cleanup.
+ */
+async function cleanUp(page: Page, url: string, env: Environment, screen: Screen, mark: string, timeout: number): Promise<CheckResult | undefined> {
+  const steps = screen.cleanup!;
+  const first = steps.findIndex((s) => s.action === "click");
+  const record = page.locator(steps[first]!.selector).first();
+  const open = async () => {
+    await page.goto(url, { timeout, waitUntil: "domcontentloaded" });
+    await page.locator(screen.waitFor).first().waitFor({ state: "visible", timeout });
+    for (const step of steps.slice(0, first)) await runStep(page, step, env, timeout);
+  };
+  const listed = () => record.waitFor({ state: "visible", timeout: Math.min(timeout, 3000) }).then(() => true, () => false);
+  try {
+    await open();
+    if (!(await listed())) return;
+    for (const step of steps.slice(first)) await runStep(page, step, env, timeout);
+    await open();
+    if (await listed()) throw new Error("the record is still listed");
+  } catch (err) {
+    return { name: "cleanup: test record removed", status: "fail", message: `delete "${mark}" by hand: ${msg(err)}`, failureKind: "needs-review" };
+  }
+}
 
 async function checkElement(page: Page, check: ElementCheck, timeout: number, failureKind: () => "robot-error" | "needs-review"): Promise<CheckResult> {
   const name = `element: ${check.description ?? check.selector}`;
@@ -144,11 +197,14 @@ async function attemptScreen(
   env: Environment,
   screen: Screen,
   storageState: StorageState | undefined,
-): Promise<Omit<ScreenResult, "attempts" | "flaky" | "screenshot"> & { page?: Page; close: () => Promise<void> }> {
+): Promise<Omit<ScreenResult, "attempts" | "flaky" | "screenshot"> & { page?: Page; cleanup?: () => Promise<CheckResult | undefined>; close: () => Promise<void> }> {
   const { settings } = ctx.catalog;
   const timeout = settings.timeoutMs;
   const url = resolveUrl(env, screen.path);
   const started = Date.now();
+  // Each attempt gets its own mark, so a flow only ever finds the record it made itself.
+  const mark = `alfredo-${started.toString(36)}-${randomBytes(3).toString("hex")}`;
+  screen = JSON.parse(JSON.stringify(screen).replaceAll("{{mark}}", mark)) as Screen;
 
   let context: BrowserContext | undefined;
   let page: Page;
@@ -207,7 +263,7 @@ async function attemptScreen(
         throw new StopScreen();
       }
     }
-    for (const selector of [screen.waitFor, ...screen.steps.map((step) => step.selector), ...screen.elements.map((element) => element.selector)]) {
+    for (const selector of [screen.waitFor, ...[...screen.steps, ...(screen.cleanup ?? [])].map((step) => step.selector), ...screen.elements.map((element) => element.selector)]) {
       try {
         await page.locator(selector).count();
       } catch (err) {
@@ -256,7 +312,9 @@ async function attemptScreen(
         await runStep(page, step, env, timeout);
         checks.push({ name: label, status: "pass" });
       } catch (err) {
-        checks.push({ name: label, status: "fail", message: msg(err), failureKind: executionFailure() });
+        const kind = executionFailure();
+        // A step that expects something is a check: when it fails, the product is wrong.
+        checks.push({ name: label, status: "fail", message: msg(err), failureKind: step.action.startsWith("expect") && kind !== "robot-error" ? "defect" : kind });
         throw new StopScreen();
       }
     }
@@ -303,6 +361,7 @@ async function attemptScreen(
     consoleErrors,
     failedRequests,
     page,
+    cleanup: screen.cleanup && (() => cleanUp(page, url, env, screen, mark, timeout)),
     close,
   };
 }
@@ -317,12 +376,18 @@ export async function runScreen(
   const maxAttempts = 2;
   let attempt = 0;
   let failedBefore = false;
+  const leftovers: CheckResult[] = [];
   for (;;) {
     attempt++;
     const r = await attemptScreen(ctx, env, screen, storageState);
-    const { page, close, ...result } = r;
+    const { page, cleanup, close, ...result } = r;
+    const tidy = async () => {
+      const left = await cleanup?.();
+      if (left) leftovers.push(left);
+    };
     if ((result.status === "defect" || result.status === "robot-error" || result.status === "fail") && attempt < maxAttempts) {
       failedBefore = true;
+      await tidy();
       await close();
       continue;
     }
@@ -337,8 +402,11 @@ export async function runScreen(
         /* a screenshot problem must never hide the real failure */
       }
     }
+    await tidy();
     await close();
-    const status = result.status === "passed" && failedBefore ? "flaky" : result.status === "defect" ? classifyFailure(result.checks) : result.status;
-    return { ...result, status, attempts: attempt, flaky: status === "flaky", screenshot };
+    let status = result.status === "passed" && failedBefore ? "flaky" : result.status === "defect" ? classifyFailure(result.checks) : result.status;
+    // A record left behind must not hide behind a pass.
+    if (leftovers.length && (status === "passed" || status === "flaky")) status = "needs-review";
+    return { ...result, checks: [...result.checks, ...leftovers], status, attempts: attempt, flaky: status === "flaky", screenshot };
   }
 }

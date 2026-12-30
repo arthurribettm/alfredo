@@ -6,9 +6,10 @@ import { z } from "zod";
 
 /** A user-like action executed before the assertions of a screen. */
 export const StepSchema = z.object({
-  action: z.enum(["click", "fill", "select", "press", "check"]),
+  /** "expect" waits to see the selector (containing `value`, if given); "expectNone" waits for it to be gone. */
+  action: z.enum(["click", "fill", "select", "press", "check", "expect", "expectNone"]),
   selector: z.string().min(1),
-  /** Text to type (fill), option value (select) or key name (press). Supports {{username}} / {{password}}. */
+  /** Text to type (fill), option value (select), key name (press) or text to see (expect). Supports {{username}}, {{password}} and {{mark}}. */
   value: z.string().optional(),
 });
 
@@ -48,6 +49,10 @@ export const ScreenSchema = z.object({
   environments: z.array(z.string()).optional(),
   /** Actions executed after the page loaded and before `elements`/`expectUrl`. */
   steps: z.array(StepSchema).default([]),
+  /** Undoes what `steps` created, even when the screen failed. The first click must point at {{mark}}. */
+  cleanup: z.array(StepSchema).optional(),
+  /** Screens with the same lock never run at the same time. */
+  lock: z.string().optional(),
   /** Regular expression the final URL must match (checked after the steps). */
   expectUrl: z.string().optional(),
   /** Key elements that must be present. */
@@ -57,6 +62,8 @@ export const ScreenSchema = z.object({
 export const EnvironmentSchema = z.object({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
   label: z.string().optional(),
+  /** Only runs when named with --env. */
+  onDemand: z.boolean().optional(),
   baseUrl: z.string().url(),
   /** Values for {{username}} and {{password}}. Use "env:VAR_NAME" to read them from the environment. */
   credentials: z

@@ -6,6 +6,13 @@
       "label": "Test",
       "baseUrl": "http://localhost:4599",
       "credentials": { "username": "env:APP_USER", "password": "env:APP_PASSWORD" }
+    },
+    {
+      "name": "staging",
+      "label": "Staging",
+      "onDemand": true,
+      "baseUrl": "http://localhost:4598",
+      "credentials": { "username": "env:APP_USER", "password": "env:APP_PASSWORD" }
     }
   ],
   "auth": {
@@ -34,6 +41,7 @@
       "name": "customer-search",
       "title": "Customer search",
       "module": "customers",
+      "lock": "customer-list",
       "path": "/customers",
       "login": true,
       "waitFor": "#search",
@@ -42,8 +50,32 @@
         { "action": "click", "selector": "#go" }
       ],
       "elements": [
-        { "selector": "#customers li", "count": 1, "description": "only one customer matches" },
-        { "selector": "#customers li", "text": "Ana", "description": "it is the one searched for" }
+        { "selector": "#customers li:visible", "count": 1, "description": "only one customer matches" },
+        { "selector": "#customers li:visible span", "text": "Ana", "description": "it is the one searched for" }
+      ]
+    },
+    {
+      "name": "customer-record",
+      "title": "Create, find, edit and delete a customer",
+      "module": "customers",
+      "lock": "customer-list",
+      "path": "/customers",
+      "login": true,
+      "waitFor": "#search",
+      "steps": [
+        { "action": "fill", "selector": "role=textbox[name=\"New customer\"]", "value": "{{mark}}" },
+        { "action": "click", "selector": "role=button[name=\"Add\"]" },
+        { "action": "fill", "selector": "#search", "value": "{{mark}}" },
+        { "action": "click", "selector": "#go" },
+        { "action": "expect", "selector": "#customers li span", "value": "{{mark}}" },
+        { "action": "fill", "selector": "#customers li:has-text(\"{{mark}}\") >> role=textbox[name=\"Name\"]", "value": "{{mark}} edited" },
+        { "action": "click", "selector": "#customers li:has-text(\"{{mark}}\") >> role=button[name=\"Save\"]" },
+        { "action": "expect", "selector": "#customers li span", "value": "{{mark}} edited" },
+        { "action": "click", "selector": "#customers li:has-text(\"{{mark}}\") >> role=button[name=\"Delete\"]" },
+        { "action": "expectNone", "selector": "#customers li:has-text(\"{{mark}}\")" }
+      ],
+      "cleanup": [
+        { "action": "click", "selector": "#customers li:has-text(\"{{mark}}\") >> role=button[name=\"Delete\"]" }
       ]
     }
   ]

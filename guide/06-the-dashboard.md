@@ -35,7 +35,7 @@ Design decisions worth copying:
 - **History travels with the site.** The build writes `history/` and the next pipeline run downloads it again ([chapter 05](05-scheduling.md)). On a persistent machine it is simply the `results/` folder.
 - **All text is HTML-escaped.** Failure messages contain page content, and page content is untrusted.
 
-The renderer is a single file, [`src/dashboard/render.ts`](../src/dashboard/render.ts). To change the look, edit the CSS string at the top. To add a section, add a function that returns an HTML string.
+The renderer is a single file, [`starter/src/report.ts`](../starter/src/report.ts). To change the look, edit the CSS string at the top. To add a section, add a function that returns an HTML string.
 
 Create a PDF from the latest dashboard with `npm run report:pdf`; it writes `reports/dashboard.pdf`. The robot also writes a daily CSV at `results/YYYY-MM-DD.csv`, updating rows with the same screen and environment when you rerun it. For a chat integration, set `ALFREDO_WEBHOOK_URL`; the robot sends a JSON POST. Without a URL, it prints a dry-run summary.
 

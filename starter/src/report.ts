@@ -1,4 +1,5 @@
-import type { CheckResult, RunResult, ScreenResult } from "../../starter/src/types.js";
+import { changes, environmentDifferences } from "./compare.js";
+import type { CheckResult, RunResult, ScreenResult } from "./types.js";
 
 export const esc = (s: unknown): string =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -36,7 +37,7 @@ th{background:var(--panel2);color:var(--muted);font-size:12px;text-transform:upp
 tr:last-child td{border-bottom:0}
 .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
 .pill.pass{background:rgba(63,185,80,.15);color:var(--pass)}.pill.fail{background:rgba(248,81,73,.15);color:var(--fail)}
-.pill.review{background:rgba(88,166,255,.18);color:#79c0ff}.legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin:0 0 12px}.table-wrap{overflow-x:auto}table{min-width:600px}.scroll-hint{display:none;color:var(--muted);font-size:12px}@media(max-width:700px){.scroll-hint{display:block}}
+.pill.review{background:rgba(88,166,255,.18);color:#79c0ff}.legend{display:flex;gap:8px 16px;flex-wrap:wrap;margin:0 0 12px}.table-wrap{overflow-x:auto}table{min-width:min(600px,100%)}.body .mono{word-break:break-all}.scroll-hint{display:none;color:var(--muted);font-size:12px}@media(max-width:700px){.scroll-hint{display:block}}
 .pill.flaky{background:rgba(210,153,34,.15);color:var(--warn)}.pill.none{background:var(--panel2);color:var(--muted)}
 .screen-title{font-weight:600}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:var(--muted)}
 .muted{color:var(--muted)}
@@ -97,14 +98,30 @@ function failureCard(r: ScreenResult, run: RunResult, assetBase: string): string
   </div></details>`;
 }
 
-function historyBars(history: RunResult[], currentId: string, pageBase: string): string {
+function changeSection(run: RunResult, history: RunResult[]): string {
+  const earlier = history.filter((h) => h.id < run.id);
+  if (!earlier.length) return `<div class="empty">First run: nothing to compare with yet.</div>`;
+  const c = changes(run, earlier);
+  const column = (title: string, cls: string, rows: ScreenResult[]) =>
+    `<div class="card"><div class="n ${rows.length ? cls : ""}">${rows.length}</div><div class="l">${title}</div>${rows.map((r) => `<div>${esc(r.title)} <span class="mono">${esc(r.environment)}</span></div>`).join("")}</div>`;
+  return `<div class="cards">${column("newly broken", "fail", c.newlyBroken)}${column("still broken", "warn", c.stillBroken)}${column("fixed", "pass", c.fixed)}</div>`;
+}
+
+function environmentSection(run: RunResult): string {
+  if (run.environments.length < 2) return "";
+  const label = (name: string) => esc(run.environments.find((e) => e.name === name)?.label ?? name);
+  const rows = environmentDifferences(run).map((d) => `<li><b>${esc(run.results.find((r) => r.screen === d.screen)!.title)}</b> passes in ${d.passedIn.map(label).join(", ")} and fails in ${d.failedIn.map(label).join(", ")}</li>`);
+  return `<h2>Differences between environments</h2>${rows.length ? `<ul>${rows.join("")}</ul>` : `<div class="empty">No screen passes in one environment and fails in another.</div>`}`;
+}
+
+function historyBars(history: RunResult[], currentId: string, pageBase: string | undefined): string {
   // Oldest to newest, left to right.
   const ordered = [...history].reverse();
   return `<div class="bars" role="img" aria-label="Pass rate of the last ${ordered.length} runs">${ordered
     .map((h) => {
       const rate = h.summary.passRate;
       const cls = rate >= 95 ? "" : rate >= 70 ? "low" : "bad";
-      return `<a class="bar ${cls}${h.id === currentId ? " current" : ""}" style="height:${Math.max(rate, 4)}%" href="${pageBase}${esc(h.id)}.html" title="${esc(fmtDate(h.startedAt))}: ${rate}% passed"></a>`;
+      return `<a class="bar ${cls}${h.id === currentId ? " current" : ""}" style="height:${Math.max(rate, 4)}%" ${pageBase === undefined ? "" : `href="${pageBase}${esc(h.id)}.html"`} title="${esc(fmtDate(h.startedAt))}: ${rate}% passed"></a>`;
     })
     .join("")}</div>`;
 }
@@ -115,11 +132,13 @@ export interface RenderOptions {
   history: RunResult[];
   /** Prefix for screenshots relative to the page being rendered. */
   assetBase: string;
-  /** Prefix for links to run pages relative to the page being rendered. */
-  runsBase: string;
-  /** Link back to the latest run (index.html relative to the page). */
-  homeHref: string;
-  isLatest: boolean;
+  /** Prefix for links to run pages. Left out when there is only this one page. */
+  runsBase?: string;
+  /** Link back to the latest run, on the page of an older one. */
+  homeHref?: string;
+  /** Image next to the title. */
+  logo?: string;
+  footer?: string;
 }
 
 export function renderRunPage(o: RenderOptions): string {
@@ -148,7 +167,7 @@ export function renderRunPage(o: RenderOptions): string {
 
   const historyRows = history
     .map(
-      (h) => `<tr><td><a href="${o.runsBase}${esc(h.id)}.html">${esc(fmtDate(h.startedAt))}</a>${h.id === run.id ? ` <span class="mono">(this page)</span>` : ""}</td>
+      (h) => `<tr><td>${o.runsBase === undefined ? esc(fmtDate(h.startedAt)) : `<a href="${o.runsBase}${esc(h.id)}.html">${esc(fmtDate(h.startedAt))}</a>`}${h.id === run.id ? ` <span class="mono">(this page)</span>` : ""}</td>
       <td><span class="pill ${h.summary.failed ? "fail" : "pass"}">${h.summary.failed ? `${h.summary.failed} failed` : "all passed"}</span></td>
       <td>${h.summary.passed}/${h.summary.total} (${h.summary.passRate}%)</td><td>${esc(fmtDuration(h.durationMs))}</td><td class="mono">${esc(h.trigger)}${h.commit ? ` · ${esc(h.commit)}` : ""}</td></tr>`,
     )
@@ -156,11 +175,11 @@ export function renderRunPage(o: RenderOptions): string {
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(run.project)} · QA dashboard</title><link rel="icon" href="${o.assetBase}alfredo-icon.png"><style>${CSS}</style></head>
+<title>${esc(run.project)} · test report</title><link rel="icon" href="${o.logo ?? "data:,"}"><style>${CSS}</style></head>
 <body><div class="wrap">
 <header>
-  <div class="brand"><img class="logo" src="${o.assetBase}alfredo-icon.png" alt="Alfredo"><div><h1>${esc(run.project)} · QA robot dashboard</h1>
-  <div class="sub">${o.isLatest ? "Latest run" : "Run"} · ${esc(fmtDate(run.startedAt))} · took ${esc(fmtDuration(run.durationMs))} · triggered by ${esc(run.trigger)}${run.commit ? ` · ${esc(run.commit)}` : ""}${o.isLatest ? "" : ` · <a href="${o.homeHref}">back to latest</a>`}</div></div></div>
+  <div class="brand">${o.logo ? `<img class="logo" src="${o.logo}" alt="Alfredo">` : ""}<div><h1>${esc(run.project)} · test report</h1>
+  <div class="sub">Run · ${esc(fmtDate(run.startedAt))} · took ${esc(fmtDuration(run.durationMs))} · triggered by ${esc(run.trigger)}${run.commit ? ` · ${esc(run.commit)}` : ""}${o.homeHref ? ` · <a href="${o.homeHref}">back to latest</a>` : ""}</div></div></div>
   <span class="badge ${s.failed ? "fail" : "pass"}">${s.failed ? `● ${s.failed} screen${s.failed > 1 ? "s" : ""} failing` : "● All screens passing"}</span>
 </header>
 
@@ -172,6 +191,10 @@ export function renderRunPage(o: RenderOptions): string {
   <div class="card"><div class="n">${s.passRate}%</div><div class="l">pass rate</div></div>
   <div class="card"><div class="n">${s.checksPassed}/${s.checks}</div><div class="l">individual checks passed</div></div>
 </section>
+
+<h2>Since the last run</h2>
+${changeSection(run, history)}
+${environmentSection(run)}
 
 <h2>Screens × environments</h2>
 <div class="legend" aria-label="Status legend"><span class="pill pass">PASSED</span><span class="pill fail">DEFECT / ROBOT ERROR</span><span class="pill review">NEEDS REVIEW</span><span class="pill flaky">FLAKY</span><span class="pill none">NOT RUN</span></div>
@@ -186,6 +209,6 @@ ${historyBars(history, run.id, o.runsBase)}
 <h2>Run history</h2>
 <div class="table-wrap"><table><thead><tr><th>Started</th><th>Result</th><th>Screens passed</th><th>Duration</th><th>Trigger</th></tr></thead><tbody>${historyRows}</tbody></table></div>
 
-<footer>Generated by Alfredo · a reference implementation of an end-to-end QA robot · demo target: saucedemo.com &amp; the-internet.herokuapp.com</footer>
+<footer>${esc(o.footer ?? "Generated by Alfredo")}</footer>
 </div></body></html>`;
 }

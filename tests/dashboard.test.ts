@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { buildDashboard } from "../src/dashboard/build.js";
-import { esc, fmtDuration, renderRunPage } from "../src/dashboard/render.js";
+import { esc, fmtDuration, renderRunPage } from "../starter/src/report.js";
 import { summarize } from "../starter/src/summary.js";
 import type { RunResult, ScreenResult } from "../starter/src/types.js";
 import { writeFile, mkdir } from "node:fs/promises";
@@ -58,7 +58,7 @@ test("needs-review failures remain visible in summary and dashboard", () => {
   const r = run("review", [pending]);
   assert.equal(r.summary.failed, 1);
   assert.equal(r.summary.needsReview, 1);
-  const html = renderRunPage({ run: r, history: [r], assetBase: "", runsBase: "", homeHref: "", isLatest: true });
+  const html = renderRunPage({ run: r, history: [r], assetBase: "", runsBase: "" });
   assert.match(html, /class="pill review">NEEDS REVIEW/);
   assert.match(html, /aria-label="Status legend"/);
   assert.match(html, /Timeout/);
@@ -80,7 +80,7 @@ test("the run page shows failures with their messages and escapes content", () =
     screenshot: "screenshots/r1/a__cart.png",
   });
   const r = run("r1", [result({}), failing]);
-  const html = renderRunPage({ run: r, history: [r], assetBase: "history/", runsBase: "runs/", homeHref: "index.html", isLatest: true });
+  const html = renderRunPage({ run: r, history: [r], assetBase: "history/", runsBase: "runs/" });
   assert.match(html, /1 screen failing/);
   assert.match(html, /Cart &lt;b&gt;/);
   assert.match(html, /expected &lt;1&gt; found 0/);
@@ -91,7 +91,7 @@ test("the run page shows failures with their messages and escapes content", () =
 
 test("an all-green run says so", () => {
   const r = run("r2", [result({})]);
-  const html = renderRunPage({ run: r, history: [r], assetBase: "", runsBase: "", homeHref: "", isLatest: true });
+  const html = renderRunPage({ run: r, history: [r], assetBase: "", runsBase: "" });
   assert.match(html, /All screens passing/);
   assert.match(html, /No failures in this run/);
 });

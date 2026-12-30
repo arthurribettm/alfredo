@@ -7,6 +7,8 @@
     "screen": "tsx src/run.ts --screen",
     "module": "tsx src/run.ts --module",
     "all": "tsx src/run.ts",
+    "failed": "tsx src/run.ts --failed",
+    "doctor": "tsx src/doctor.ts",
     "validate": "tsx src/validate.ts",
     "example": "tsx example/server.ts"
   },

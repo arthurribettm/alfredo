@@ -39,6 +39,16 @@ export function parseCatalog(json: unknown, file = "catalog"): Catalog {
     }
     if (screen.login && !catalog.auth) problems.push(`screen "${screen.name}" needs login but "auth" is not defined`);
   }
+  // A cleanup that does not point at the robot's own mark could delete someone else's record.
+  for (const screen of catalog.screens) {
+    if (!screen.cleanup) continue;
+    if (!screen.cleanup.find((s) => s.action === "click")?.selector.includes("{{mark}}")) {
+      problems.push(`screen "${screen.name}": the first click of "cleanup" must have {{mark}} in its selector`);
+    }
+    if (!screen.steps.some((s) => s.value?.includes("{{mark}}"))) {
+      problems.push(`screen "${screen.name}" has "cleanup" but no step types {{mark}} into the record`);
+    }
+  }
   for (const pattern of [...catalog.settings.ignoreConsoleErrors, ...catalog.settings.ignoreRequests]) {
     try {
       new RegExp(pattern);
@@ -53,7 +63,7 @@ export function parseCatalog(json: unknown, file = "catalog"): Catalog {
 /** Entries that are valid but prove nothing. */
 export function lintCatalog(catalog: Catalog): string[] {
   return catalog.screens
-    .filter((s) => s.steps.length && !s.elements.length && !s.expectUrl)
+    .filter((s) => s.steps.length && !s.elements.length && !s.expectUrl && !s.steps.some((step) => step.action.startsWith("expect")))
     .map((s) => `screen "${s.name}" has steps but checks nothing after them: add "elements" or "expectUrl"`);
 }
 
