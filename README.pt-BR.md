@@ -40,6 +40,8 @@ Depois troque o endereço e as telas em `screens.config.json`. [Primeiros passos
 
 ## O que ele faz
 
+![Como funciona: o Alfredo abre cada tela da sua lista, usa como uma pessoa, tenta de novo quando falha e decide se a culpa é do produto, do robô ou se precisa de uma pessoa. Depois escreve o relatório.](docs/assets/how-it-works-pt.png)
+
 - Relatório em HTML: o que quebrou, o esperado, o que apareceu, a captura e o que mudou desde a última rodada.
 - Vários ambientes na mesma rodada, com a diferença entre eles.
 - Fluxos que criam, acham, editam e apagam o próprio registro, com marca única e limpeza mesmo quando o teste falha.

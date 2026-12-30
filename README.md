@@ -40,6 +40,8 @@ Then change the address and the screens in `screens.config.json`. [First steps](
 
 ## What it can do
 
+![How it works: Alfredo opens each screen from your list, works like a user, tries again when it fails, and decides whether the fault is in the product, in the robot, or needs a person. Then it writes the report.](docs/assets/how-it-works-en.png)
+
 - An HTML report: what broke, expected, got, the screenshot and what changed since the last run.
 - Several environments in one run, with the differences between them.
 - Flows that create, find, edit and delete their own record, with a unique mark and cleanup even when the test fails.
