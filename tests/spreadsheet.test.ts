@@ -3,9 +3,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { upsertDailyCsv } from "../src/spreadsheet.js";
-import { summarize } from "../src/summary.js";
-import type { RunResult, ScreenResult } from "../src/types.js";
+import { upsertDailyCsv } from "../starter/src/spreadsheet.js";
+import { summarize } from "../starter/src/summary.js";
+import type { RunResult, ScreenResult } from "../starter/src/types.js";
 
 function run(results: ScreenResult[]): RunResult {
   return { id: "r", project: "demo", startedAt: "2026-02-03T00:00:00.000Z", finishedAt: "2026-02-03T00:01:00.000Z", durationMs: 60_000,

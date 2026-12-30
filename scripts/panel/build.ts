@@ -198,6 +198,8 @@ ${languages("index.html")}
 <a href="problems.html">${say("Show me what broke", "Me mostre o que quebrou")}</a>
 <a href="screens.html">${say("I want to see the screens", "Quero ver as telas")}</a>
 <a href="robot.html">${say("Can I trust you?", "Posso confiar em você?")}</a>
+<p>${say("What is this? A robot that tests screens before a release.", "O que é isto? Um robô que testa telas antes de uma entrega.")} <a href="${REPOSITORY}${say("#readme", "/blob/main/README.pt-BR.md")}">${say("Read about it", "Saiba mais")}</a></p>
+<p>${say("How do I use it on my system?", "Como usar no meu sistema?")} <a href="${REPOSITORY}${say("#use-it-on-your-own-system", "/blob/main/README.pt-BR.md#use-no-seu-sistema")}">${say("See the steps", "Veja os passos")}</a></p>
 </nav>
 </main>`, "start");
 

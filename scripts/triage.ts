@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import type { RunResult, ScreenResult } from "../src/types.js";
+import type { RunResult, ScreenResult } from "../starter/src/types.js";
 
 /**
  * Turns every failure of a run into a bug report draft.

@@ -6,20 +6,21 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.12"
   },
   "scripts": {
-    "robot": "tsx src/run.ts",
+    "robot": "tsx starter/src/run.ts",
     "dashboard": "tsx scripts/panel/build.ts",
     "dashboard:shop": "tsx src/dashboard/build.ts",
     "report:pdf": "tsx scripts/report-pdf.ts",
-    "demo": "tsx src/run.ts --exit-zero && tsx src/dashboard/build.ts",
+    "demo": "tsx starter/src/run.ts --exit-zero && tsx src/dashboard/build.ts",
     "harborline": "tsx scripts/harborline.ts",
     "score": "tsx scripts/score.ts",
     "triage": "tsx scripts/triage.ts",
     "eval": "tsx scripts/eval.ts",
     "roi": "tsx scripts/roi.ts",
     "screenshots": "tsx scripts/screenshot-dashboard.ts",
+    "validate": "tsx starter/src/validate.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts demo-app/tests/*.test.ts demo-app/src/releases/*.test.ts",
     "check": "npm run typecheck && npm run test",

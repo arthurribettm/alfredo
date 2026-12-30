@@ -1,7 +1,7 @@
 /** Opens every catalog screen in the browser and holds it against the API and the release notes. */
 import type { Browser, Page } from "playwright";
-import { runScreen, type RunContext } from "../runner.js";
-import { SettingsSchema, type Catalog, type CheckResult, type ScreenResult } from "../types.js";
+import { runScreen, type RunContext } from "../../starter/src/runner.js";
+import { SettingsSchema, type Catalog, type CheckResult, type ScreenResult } from "../../starter/src/types.js";
 import { Api, pool, type Row } from "./api.js";
 import { resolvePath, type CatalogScreen } from "./catalog.js";
 import { PASSWORD, userOf, type Env, type Profile } from "./config.js";

@@ -2,7 +2,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { buildDashboard } from "../src/dashboard/build.js";
-import { loadCatalog } from "../src/config.js";
+import { loadCatalog } from "../starter/src/config.js";
 
 const catalog = await loadCatalog();
 await buildDashboard(path.resolve("results"), path.resolve("site"), catalog.settings.historyLimit);

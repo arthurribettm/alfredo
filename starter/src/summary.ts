@@ -34,10 +34,7 @@ export async function sendSummary(run: RunResult): Promise<void> {
     results: run.results.map(({ screen, title, environment, status, attempts }) => ({ screen, title, environment, status, attempts })),
   };
   const url = process.env.ALFREDO_WEBHOOK_URL;
-  if (!url) {
-    console.log(`\nChat summary dry run:\n${JSON.stringify(payload, null, 2)}`);
-    return;
-  }
+  if (!url) return;
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
   if (!response.ok) throw new Error(`Webhook returned HTTP ${response.status}`);
 }

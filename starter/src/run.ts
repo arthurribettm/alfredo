@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -9,7 +10,7 @@ import type { Environment, RunResult, Screen, ScreenResult } from "./types.js";
 
 const HELP = `Alfredo robot
 
-Usage: npm run robot -- [options]
+Usage: tsx src/run.ts [options]
 
   --config <file>     Catalog file (default: screens.config.json, or $ALFREDO_CONFIG)
   --env <names>       Comma-separated environments to run (default: all)
@@ -41,6 +42,9 @@ async function pool<T, R>(items: T[], size: number, worker: (item: T) => Promise
 }
 
 async function main(): Promise<number> {
+  // Passwords for "env:NAME" values. Variables already set in the shell win.
+  if (existsSync(".env")) process.loadEnvFile(".env");
+
   const { values } = parseArgs({
     options: {
       config: { type: "string" },

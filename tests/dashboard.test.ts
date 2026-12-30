@@ -5,8 +5,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildDashboard } from "../src/dashboard/build.js";
 import { esc, fmtDuration, renderRunPage } from "../src/dashboard/render.js";
-import { summarize } from "../src/summary.js";
-import type { RunResult, ScreenResult } from "../src/types.js";
+import { summarize } from "../starter/src/summary.js";
+import type { RunResult, ScreenResult } from "../starter/src/types.js";
 import { writeFile, mkdir } from "node:fs/promises";
 
 function result(over: Partial<ScreenResult>): ScreenResult {

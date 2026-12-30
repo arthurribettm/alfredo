@@ -11,9 +11,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium, type Browser } from "playwright";
-import { parseCatalog } from "../src/config.js";
-import { runScreen, type RunContext } from "../src/runner.js";
-import type { CheckResult, ScreenResult } from "../src/types.js";
+import { parseCatalog } from "../starter/src/config.js";
+import { runScreen, type RunContext } from "../starter/src/runner.js";
+import type { CheckResult, ScreenResult } from "../starter/src/types.js";
 
 export const LABELS = ["passed", "flaky", "defect", "robot-error", "needs-review"] as const;
 export type EvalLabel = (typeof LABELS)[number];

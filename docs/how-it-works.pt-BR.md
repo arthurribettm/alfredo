@@ -42,4 +42,4 @@ npm run robot -- --module shopping,checkout
 npm run robot -- --screen login-page,cart
 ```
 
-`ALFREDO_MODULE=shopping` escolhe o módulo pela variável de ambiente. Sem nada, roda tudo. Cada rodada atualiza `results/AAAA-MM-DD.csv`; `npm run report:pdf` gera o painel e salva `reports/dashboard.pdf`. Com `ALFREDO_WEBHOOK_URL`, o resumo da rodada é enviado em JSON; sem ela, sai no terminal.
+`ALFREDO_MODULE=shopping` escolhe o módulo pela variável de ambiente. Sem nada, roda tudo. Cada rodada atualiza `results/AAAA-MM-DD.csv`; `npm run report:pdf` gera o painel e salva `reports/dashboard.pdf`. Com `ALFREDO_WEBHOOK_URL`, o resumo da rodada é enviado em JSON. O código do robô menor está em [`starter/src/`](../starter/src/), o mesmo que você copia para [usar no seu sistema](../README.pt-BR.md#use-no-seu-sistema).

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { restoreHistory } from "../scripts/restore-history.js";
 import { roi } from "../scripts/roi.js";
 import { aiReport, templateReport, userPrompt, type Failure } from "../scripts/triage.js";
-import type { ScreenResult } from "../src/types.js";
+import type { ScreenResult } from "../starter/src/types.js";
 
 const failing: ScreenResult = {
   screen: "inventory",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fillTemplate, parseCatalog, resolveSecret, resolveUrl, screensFor, loadCatalog, selectScreens } from "../src/config.js";
+import { fillTemplate, parseCatalog, resolveSecret, resolveUrl, screensFor, loadCatalog, selectScreens } from "../starter/src/config.js";
 
 const base = {
   environments: [{ name: "a", baseUrl: "https://example.com" }],

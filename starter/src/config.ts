@@ -50,6 +50,13 @@ export function parseCatalog(json: unknown, file = "catalog"): Catalog {
   return catalog;
 }
 
+/** Entries that are valid but prove nothing. */
+export function lintCatalog(catalog: Catalog): string[] {
+  return catalog.screens
+    .filter((s) => s.steps.length && !s.elements.length && !s.expectUrl)
+    .map((s) => `screen "${s.name}" has steps but checks nothing after them: add "elements" or "expectUrl"`);
+}
+
 /** Screens that must run in `env`. */
 export function screensFor(catalog: Catalog, env: Environment): Screen[] {
   return catalog.screens.filter((s) => !s.environments || s.environments.includes(env.name));

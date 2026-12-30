@@ -42,4 +42,4 @@ npm run robot -- --module shopping,checkout
 npm run robot -- --screen login-page,cart
 ```
 
-Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full run is the default. Each run updates `results/YYYY-MM-DD.csv`; `npm run report:pdf` builds the dashboard and saves `reports/dashboard.pdf`. Set `ALFREDO_WEBHOOK_URL` to send the run summary as JSON. Without it, the summary is printed to the console.
+Set `ALFREDO_MODULE=shopping` to select a module through the environment. A full run is the default. Each run updates `results/YYYY-MM-DD.csv`; `npm run report:pdf` builds the dashboard and saves `reports/dashboard.pdf`. Set `ALFREDO_WEBHOOK_URL` to send the run summary as JSON. The code of the smaller robot is in [`starter/src/`](../starter/src/), the same you copy to [use it on your own system](../README.md#use-it-on-your-own-system).

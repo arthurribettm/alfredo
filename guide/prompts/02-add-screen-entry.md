@@ -1,7 +1,7 @@
 # Prompt 02 · Add a screen entry
 
 **When:** every new screen.
-**Give Claude:** the screen name, path and whether it needs login. It reads `CLAUDE.md` for the rules.
+**Give Claude:** the screen name, path and whether it needs login. It reads `AGENTS.md` or `CLAUDE.md` for the rules, when there is one.
 
 ```text
 Add one screen to screens.config.json.
@@ -18,7 +18,7 @@ Follow guide/02-mapping-your-screens.md. Specifically:
 3. Add 2 to 4 key elements that assert business facts (count, value after an action,
    uniqueness, destination URL). Add "steps" only if the fact needs an action.
 4. Write ONE entry. Do not change code, settings or other entries.
-5. Run it:  npm run robot -- --screen <name>
+5. Run it:  npm run screen -- <name>  (in the starter/ folder)  or  npm run robot -- --screen <name>
    on every environment it applies to, and show me the output.
 6. Break it on purpose (change one expected value), run again, confirm it fails with a clear
    message, then restore it.

@@ -2,8 +2,8 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { loadCatalog } from "../config.js";
-import type { RunResult } from "../types.js";
+import { loadCatalog } from "../../starter/src/config.js";
+import type { RunResult } from "../../starter/src/types.js";
 import { renderRunPage } from "./render.js";
 
 export async function loadRuns(resultsDir: string): Promise<RunResult[]> {

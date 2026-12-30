@@ -1,0 +1,50 @@
+{
+  "project": "My system",
+  "environments": [
+    {
+      "name": "test",
+      "label": "Test",
+      "baseUrl": "http://localhost:4599",
+      "credentials": { "username": "env:APP_USER", "password": "env:APP_PASSWORD" }
+    }
+  ],
+  "auth": {
+    "path": "/",
+    "steps": [
+      { "action": "fill", "selector": "#user", "value": "{{username}}" },
+      { "action": "fill", "selector": "#password", "value": "{{password}}" },
+      { "action": "click", "selector": "#enter" }
+    ],
+    "waitFor": "#orders"
+  },
+  "screens": [
+    {
+      "name": "order-list",
+      "title": "Order list",
+      "module": "sales",
+      "path": "/orders",
+      "login": true,
+      "waitFor": "#orders",
+      "elements": [
+        { "selector": "#orders tbody tr", "count": 3, "description": "3 orders listed" },
+        { "selector": "#total", "text": "450", "description": "total of the orders" }
+      ]
+    },
+    {
+      "name": "customer-search",
+      "title": "Customer search",
+      "module": "customers",
+      "path": "/customers",
+      "login": true,
+      "waitFor": "#search",
+      "steps": [
+        { "action": "fill", "selector": "#search", "value": "Ana" },
+        { "action": "click", "selector": "#go" }
+      ],
+      "elements": [
+        { "selector": "#customers li", "count": 1, "description": "only one customer matches" },
+        { "selector": "#customers li", "text": "Ana", "description": "it is the one searched for" }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 # 03 · Setting up Playwright and the runner
 
-Goal: from an empty machine to your first green (or informatively red) run in about 15 minutes.
+Goal: from an empty machine to your first green (or informatively red) run.
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 20.12 or newer
 - Git
 - A test environment you are allowed to automate
 
@@ -81,7 +81,7 @@ npm run robot -- --screen login-page,cart
 
 `ALFREDO_MODULE=shopping` is the environment-variable form. With no selection, all screens run. Final statuses are `passed`, `flaky`, `defect`, `robot-error`, and `not-run`. A failed screen gets one retry by default. A pass on retry is `flaky`; a reproduced application failure is `defect`; selector, timeout, and setup failures are `robot-error`.
 
-The runner upserts one row per screen and environment in `results/YYYY-MM-DD.csv`. Set `ALFREDO_WEBHOOK_URL` to POST the JSON summary; without it, the summary is printed as a dry run.
+The runner upserts one row per screen and environment in `results/YYYY-MM-DD.csv`. Set `ALFREDO_WEBHOOK_URL` to POST the JSON summary; without it, nothing is sent.
 
 ## Debugging one screen
 
@@ -89,7 +89,7 @@ The runner upserts one row per screen and environment in `results/YYYY-MM-DD.csv
 npm run robot -- --screen checkout-info --env server-b --headed
 ```
 
-Run one screen with the browser visible. If you need more, add `await page.pause()` temporarily in `src/runner.ts` or use Playwright's inspector with `PWDEBUG=1`.
+Run one screen with the browser visible. If you need more, add `await page.pause()` temporarily in `starter/src/runner.ts` or use Playwright's inspector with `PWDEBUG=1`.
 
 ## Settings reference
 

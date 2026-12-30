@@ -6,7 +6,7 @@
 ```text
 The UI changed: <what changed>. Many catalog entries now fail.
 
-1. Run:  npm run robot -- --exit-zero
+1. Run:  npm run all  (in the starter/ folder)  or  npm run robot -- --exit-zero
    and list the failing screens grouped by the failed check (selector missing, text changed, URL changed).
 2. For each group, look at the real pages (browser tool if available) and find what replaced the old
    selector or text.

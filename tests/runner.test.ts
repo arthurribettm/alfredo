@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { chromium, type Browser } from "playwright";
-import { parseCatalog } from "../src/config.js";
-import { classifyFailure, loginOnce, runScreen, type RunContext } from "../src/runner.js";
+import { parseCatalog } from "../starter/src/config.js";
+import { classifyFailure, loginOnce, runScreen, type RunContext } from "../starter/src/runner.js";
 
 /** A tiny local "system under test" so the robot is tested without touching the internet. */
 const pages: Record<string, { status?: number; html: string }> = {
