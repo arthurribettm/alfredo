@@ -17,6 +17,7 @@ const pages: Record<string, { status?: number; html: string }> = {
   "/dup": { html: `<h1 id="title">Hello</h1><img src="/a.png"><img src="/a.png">` },
   "/console": { html: `<h1 id="title">Hello</h1><script>console.error("boom from the page")</script>` },
   "/broken-request": { html: `<h1 id="title">Hello</h1><script>fetch("/api/missing")</script>` },
+  "/dropped-request": { html: `<h1 id="title" hidden>Hello</h1><script>fetch("/api/drop").catch(() => { document.querySelector("h1").hidden = false; })</script>` },
   "/404-page": { status: 404, html: "<h1>not found</h1>" },
   "/missing": { status: 500, html: "<h1>oops</h1>" },
   "/never-loads": { html: `<p>blank</p>` },
@@ -37,6 +38,11 @@ let outDir: string;
 before(async () => {
   server = createServer((req, res) => {
     const url = (req.url ?? "/").split("?")[0]!;
+    if (url === "/navigation-pending") return;
+    if (url === "/api/drop") {
+      res.destroy();
+      return;
+    }
     if (url.endsWith(".png")) {
       res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from("iVBORw0KGgo=", "base64"));
       return;
@@ -50,7 +56,7 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ["--no-proxy-server", "--host-resolver-rules=MAP alfredo-unreachable.invalid ~NOTFOUND"] });
   outDir = await mkdtemp(path.join(tmpdir(), "alfredo-test-"));
 });
 
@@ -127,6 +133,46 @@ test("failed network requests fail the screen", async () => {
   const r = await runScreen(ctx, env, screen, undefined);
   assert.equal(r.status, "defect");
   assert.match(r.failedRequests[0]!, /api\/missing \(HTTP 404\)/);
+});
+
+test("initial navigation to a stopped server needs review", async () => {
+  const stopped = createServer();
+  await new Promise<void>((resolve) => stopped.listen(0, "127.0.0.1", resolve));
+  const { port } = stopped.address() as AddressInfo;
+  await new Promise<void>((resolve, reject) => stopped.close((error) => error ? reject(error) : resolve()));
+  const { ctx, env, screen } = setup({ path: "/ok" }, {
+    environments: [{ name: "local", baseUrl: `http://127.0.0.1:${port}` }],
+  });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.match(r.checks.find((check) => check.name === "page opens")?.message ?? "", /ERR_CONNECTION_REFUSED/);
+  assert.match(r.failedRequests[0] ?? "", /ERR_CONNECTION_REFUSED/);
+  assert.equal(r.status, "needs-review");
+});
+
+test("initial navigation to a nonexistent DNS name needs review", async () => {
+  const { ctx, env, screen } = setup({ path: "/ok" }, {
+    environments: [{ name: "local", baseUrl: "http://alfredo-unreachable.invalid" }],
+  });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.match(r.checks.find((check) => check.name === "page opens")?.message ?? "", /ERR_NAME_NOT_RESOLVED/);
+  assert.match(r.failedRequests[0] ?? "", /ERR_NAME_NOT_RESOLVED/);
+  assert.equal(r.status, "needs-review");
+});
+
+test("initial navigation timing out before a response needs review", async () => {
+  const { ctx, env, screen } = setup({ path: "/navigation-pending" }, { settings: { timeoutMs: 500 } });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.match(r.checks.find((check) => check.name === "page opens")?.message ?? "", /Timeout 500ms exceeded/);
+  assert.equal(r.status, "needs-review");
+  assert.equal(r.checks.find((check) => check.name === "no failed requests")?.status, "skipped");
+});
+
+test("an internal transport failure after initial navigation is a defect", async () => {
+  const { ctx, env, screen } = setup({ path: "/dropped-request" });
+  const r = await runScreen(ctx, env, screen, undefined);
+  assert.equal(r.checks.find((check) => check.name === "page opens")?.status, "pass");
+  assert.equal(r.status, "defect");
+  assert.match(r.failedRequests[0] ?? "", /\/api\/drop \(net::ERR_EMPTY_RESPONSE\)/);
 });
 
 test("an HTTP error on navigation fails the screen", async () => {

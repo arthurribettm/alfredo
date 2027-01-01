@@ -10,8 +10,8 @@ Um robô de teste, feito com Playwright e TypeScript, que responde a uma pergunt
 
 Há dois robôs aqui:
 
-- **Para o seu sistema, use a pasta [`starter/`](starter/).** É uma pasta pequena: você copia e preenche com as suas telas. [Como](#use-no-seu-sistema).
-- **O Harborline é a demonstração.** Um robô escrito para um sistema fictício, com painel. Ele mostra o que a ideia consegue achar; não é para copiar.
+- **Para o seu sistema, use a pasta [`starter/`](starter/).** Ela confere as telas e os fluxos que você lista num catálogo JSON. [Como](#use-no-seu-sistema).
+- **O Harborline é a demonstração.** Ele acrescenta verificações de regras de negócio escritas em TypeScript. O Harborline achou 20 dos 26 defeitos plantados num teste às cegas.
 
 Esta versão pública foi feita do zero, com IA escrevendo boa parte do código, para mostrar as ideias por trás do robô que criei e rodo no trabalho.
 

@@ -10,12 +10,12 @@ A classificação usa a etapa e a evidência que cada checagem registra. Uma ver
 
 | Classificador | Acerto geral | Defeitos escondidos (`defect` -> `robot-error`) | Defeitos que continuam visíveis (`defect` ou `needs-review`) |
 |---|---:|---:|---:|
-| Classificador atual | 25/30 (83,3%) | 0/13 | 13/13 |
+| Classificador atual | 26/30 (86,7%) | 0/13 | 13/13 |
 | Regra antiga de palavras-chave | 20/30 (66,7%) | 5/13 | 8/13 |
 
 A regra antiga não tinha o estado `needs-review`, então não tinha como acertar os três casos com esse rótulo. A coluna de defeitos escondidos é a comparação mais justa.
 
-Os rótulos esperados foram definidos pelo comportamento de cada caso antes de rodar o classificador (páginas lentas, botões removidos, texto de erro com a palavra "timeout", rotas 404 aceitas, erros no console, novas tentativas instáveis, seletores inválidos e abas fechadas ou travadas). Os cinco erros que restam no classificador atual ficam à vista, sem ajuste para sumirem: quatro tempos esgotados por elemento ausente ou tela em branco vão, por cautela, para `needs-review` (três defeitos e um seletor desatualizado), e uma navegação com conexão recusada sobe de `needs-review` para `defect`, porque a falha também dispara o monitor de rede. O CI roda `npm run eval` e quebra se um caso que passava deixar de passar ou se algum defeito ficar escondido.
+Os rótulos esperados foram definidos pelo comportamento de cada caso antes de rodar o classificador (páginas lentas, botões removidos, texto de erro com a palavra "timeout", rotas 404 aceitas, erros no console, novas tentativas instáveis, seletores inválidos e abas fechadas ou travadas). As quatro divergências restantes envolvem tempo esgotado por elemento ausente ou por tela em branco. O classificador marca os quatro casos como `needs-review`. Os rótulos esperados são três defeitos do produto e um erro do robô por seletor desatualizado. O CI roda `npm run eval` e quebra se um caso que passava deixar de passar ou se algum defeito ficar escondido.
 
 **Limite:** os 30 casos são montados dentro deste repositório. Eles pegam regressão na lógica de classificação, mas não provam acerto em sistemas reais em produção.
 

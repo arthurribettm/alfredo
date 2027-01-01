@@ -9,6 +9,7 @@
     "all": "tsx src/run.ts",
     "failed": "tsx src/run.ts --failed",
     "doctor": "tsx src/doctor.ts",
+    "typecheck": "tsc --noEmit",
     "validate": "tsx src/validate.ts",
     "example": "tsx example/server.ts"
   },
@@ -16,5 +17,9 @@
     "playwright": "1.65.2",
     "tsx": "^4.19.0",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
   }
 }

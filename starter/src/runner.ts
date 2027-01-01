@@ -230,6 +230,7 @@ async function attemptScreen(
   const consoleErrors: string[] = [];
   const failedRequests: string[] = [];
   const checks: CheckResult[] = [];
+  let receivedDocumentResponse = false;
 
   page.on("console", (m) => {
     if (m.type() !== "error") return;
@@ -248,9 +249,16 @@ async function attemptScreen(
     if (!matchesAny(settings.ignoreRequests, r.url())) failedRequests.push(`${r.method()} ${r.url()} (${reason})`);
   });
   page.on("response", (r) => {
-    if (r.request().isNavigationRequest() && settings.acceptStatus.includes(r.status())) return;
-    if (r.status() >= 400 && !matchesAny(settings.ignoreRequests, r.url())) {
-      failedRequests.push(`${r.request().method()} ${r.url()} (HTTP ${r.status()})`);
+    const request = r.request();
+    const status = r.status();
+    if (request.isNavigationRequest()) {
+      // A redirect can lead to an unreachable host without ever opening a document.
+      const redirects = [301, 302, 303, 307, 308].includes(status) && r.headers().location;
+      if (!redirects && r.frame() === page.mainFrame()) receivedDocumentResponse = true;
+      if (settings.acceptStatus.includes(status)) return;
+    }
+    if (status >= 400 && !matchesAny(settings.ignoreRequests, r.url())) {
+      failedRequests.push(`${request.method()} ${r.url()} (HTTP ${status})`);
     }
   });
 
@@ -339,16 +347,22 @@ async function attemptScreen(
   }
 
   // 5. Console and network hygiene, evaluated after everything else had time to happen.
-  checks.push(
-    consoleErrors.length
-      ? { name: "no console errors", status: "fail", message: `${consoleErrors.length} error(s), first: ${consoleErrors[0]}` }
-      : { name: "no console errors", status: "pass" },
-  );
-  checks.push(
-    failedRequests.length
-      ? { name: "no failed requests", status: "fail", message: `${failedRequests.length} request(s), first: ${failedRequests[0]}` }
-      : { name: "no failed requests", status: "pass" },
-  );
+  if (receivedDocumentResponse) {
+    checks.push(
+      consoleErrors.length
+        ? { name: "no console errors", status: "fail", message: `${consoleErrors.length} error(s), first: ${consoleErrors[0]}` }
+        : { name: "no console errors", status: "pass" },
+      failedRequests.length
+        ? { name: "no failed requests", status: "fail", message: `${failedRequests.length} request(s), first: ${failedRequests[0]}` }
+        : { name: "no failed requests", status: "pass" },
+    );
+  } else {
+    // Keep the captured diagnostics, but let the navigation check explain the failed attempt.
+    checks.push(
+      { name: "no console errors", status: "skipped", message: "No document response" },
+      { name: "no failed requests", status: "skipped", message: "No document response" },
+    );
+  }
 
   return {
     screen: screen.name,

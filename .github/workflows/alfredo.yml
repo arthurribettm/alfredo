@@ -31,6 +31,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run eval
+      - name: Check a standalone copy of the starter
+        shell: bash
+        run: |
+          isolated="$(mktemp -d "$RUNNER_TEMP/alfredo-starter.XXXXXX")"
+          cp -R starter/. "$isolated/"
+          cd "$isolated"
+          npm ci
+          npm run typecheck
+          npm run validate
 
   # The robot itself: scheduled runs, manual runs and pushes to main (not pull requests).
   robot:

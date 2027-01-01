@@ -10,8 +10,8 @@ A Playwright and TypeScript test robot that answers one question before a releas
 
 There are two robots here:
 
-- **For your own system, use [`starter/`](starter/).** A small folder you copy and fill with your screens. [How](#use-it-on-your-own-system).
-- **Harborline is the demo.** A robot written for one fictional system, with a dashboard. It shows what the idea can find; you do not copy it.
+- **For your own system, use [`starter/`](starter/).** It checks the screens and flows you list in a JSON catalog. [How](#use-it-on-your-own-system).
+- **Harborline is the demo.** It adds business rule checks written in TypeScript. Harborline found 20 of 26 planted defects in a blind run.
 
 This public version was made from scratch, with AI writing much of the code, to show the ideas behind the robot I built and run at work.
 

@@ -26,6 +26,7 @@
     "invalid-selector-syntax",
     "invalid-step-configuration",
     "slow-page-exceeds-timeout",
+    "connection-refused-unreachable-host",
     "overlay-blocks-click"
   ]
 }
